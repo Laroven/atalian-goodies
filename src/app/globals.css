@@ -78,6 +78,9 @@
 
 @layer base {
     * { @apply border-border; }
+    /* Une grille ne doit jamais être élargie par son contenu ; une zone défilante contient ses textes masqués (sr-only). */
+    .grid > *, .flex > [role="tabpanel"] { min-width: 0; }
+    .overflow-x-auto { position: relative; }
     html { scroll-padding-top: 8rem; }
     body { @apply bg-background font-sans text-foreground antialiased; font-size: .9375rem; line-height: 1.55; }
     h1, h2, h3, h4 { @apply font-heading; text-wrap: balance; letter-spacing: -.012em; }
@@ -101,4 +104,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@media (max-width: 639px) {
+    form.panel > .field { width: 100%; max-width: none; }
 }

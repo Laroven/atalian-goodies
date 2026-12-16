@@ -151,9 +151,9 @@ def _hook(root, z=.45, y0=0.):
     return g
 
 
-def strap_mat(color, pitch_logo=7.2, w=4.0, off=0.):
+def strap_mat(color, pitch_logo=7.2, w=4.0, off=0., front=None):
     m = Mat("ruban", C[color], .55)
-    m.logo("white", w, "uv", repeat=pitch_logo, at=(off, 0), rough=.45, ink=.001)
+    m.logo("white", w, "uv", repeat=pitch_logo, at=(off, 0), rough=.45, ink=.001, front=front)
     m.weave(m.uv(), .065, .009, .16, irregular=.05)
     m.b.inputs["Sheen Weight"].default_value = .2
     return m
@@ -163,17 +163,21 @@ def lanyard(color, root):
     """À plat : boucle posée sur chant en haut, brins à plat réunis par un sertissage."""
     w = 2.0
     half = [(0.0, -9.6, .35), (.1, -8.2, .34), (.75, -5.0, .4), (2.6, -.4, .75), (4.3, 4.2, 1.05), (4.1, 8.6, 1.08), (2.1, 11.6, 1.08), (0, 12.5, 1.08)]
-    left = [(-x * 1.04, y, z + .14) for x, y, z in half]
+    left = [(-x * 1.04, y, z + (.2 if y < -3 else .05)) for x, y, z in half]
     P = np.array(smooth_path(half + left[::-1][1:], 420))
     n = len(P); t = np.linspace(0, 1, n)
-    e = np.clip(np.minimum(t, 1 - t) / .30, 0, 1); e = e * e * (3 - 2 * e)      # 0 = à plat, 1 = sur chant
+    e = np.clip((np.minimum(t, 1 - t) - .12) / .22, 0, 1); e = e * e * (3 - 2 * e)      # 0 = à plat, 1 = sur chant
     T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
     up = np.array([0, 0, 1.]); flat = np.cross(up, T)
-    ang = np.radians(8 + 70 * e)
+    ang = np.radians(78 * e)
     S = flat * np.cos(ang)[:, None] + up * np.sin(ang)[:, None]
     P[:, 2] = np.maximum(P[:, 2], w / 2 * np.abs(S[:, 2]) + .06)
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-    sweep(P, strap_section(w, .09), S, strap_mat(color, L[-1] / round(L[-1] / 7.6), 4.2, L[-1] / round(L[-1] / 7.6) / 2), root, name="ruban", angle=60)
+    # logos espacés de 7,6 cm ; aucun là où le brin du dessous est recouvert
+    last = L[-1] - 4.4; first = last - 7.6 * math.floor((last - 8.8) / 7.6)
+    sec = strap_section(w, .09)
+    o = sweep(P, sec, S, strap_mat(color, 7.6, 4.2, last, "zone"), root, name="ruban", angle=60)
+    set_attr(o, "zone", np.repeat((L > first - 3.8).astype(float), len(sec)) * np.tile([float(b > 0) for a, b in sec], len(L)))   # impression une face
     mt = metal("metal", rough=.2, brushed=(3, 40, 3)).done()
     # couture puis sertissage métal
     box(2.25, 1.15, .62, .12, mt, root, 4, "sertissage", loc=(0, -9.5, .06))
@@ -181,7 +185,7 @@ def lanyard(color, root):
     sweep(p, strap_section(1.0, .2), (1, 0, 0), strap_mat(color, 900, .01, 400), root, name="patte")
     ring = tube([(.62 * math.cos(a), -11.35 + .48 * math.sin(a), .42) for a in np.linspace(0, 2 * math.pi, 60, endpoint=False)], .09, mt, root, closed=True, name="anneau")
     _hook(root, .42, -11.7)
-    return dict(detail=dict(target=(1.1, -6.2, .4), width=9.5, az=-10, el=52))
+    return dict(detail=dict(target=(.9, -6.0, .4), width=11, az=-10, el=52))
 
 
 def badge_holder(color, root):

@@ -156,7 +156,7 @@ def polo(color, root):
         Q = conform(v, P, uvf, fr, k=60)
         df = seg_dist(v, inner[0], inner[1:]); out_ = seg_dist(v, (.35, 63.7), [(6.6, 56.6), (13.0, 69.4)])
         base_z = np.maximum(Q[:, 2], np.percentile(Q[:, 2], 30))
-        Q[:, 2] = base_z + .45 + 1.15 * np.exp(-df / 1.6) - .35 * np.exp(-df / .25) + .25 * np.sin(v[:, 1] * .35)
+        Q[:, 2] = base_z + .45 + 1.15 * np.clip((73.2 - v[:, 1]) / 5, .12, 1) * np.exp(-df / 1.6) - .35 * np.exp(-df / .25) + .25 * np.sin(v[:, 1] * .35)
         Q[:, 0] *= s; V = v.copy(); V[:, 0] *= s
         o = mesh("col", Q, f if s > 0 else [t[::-1] for t in f], mc, root, uvs=V, angle=None); set_attr(o, "bord", out_)
         sm = o.modifiers.new("l", "SMOOTH"); sm.iterations = 5; solidify(o, .24, 1); subdiv(o, 1)
@@ -167,7 +167,7 @@ def polo(color, root):
     for i, (a, b_) in enumerate(bk):
         e = math.sin(math.pi * i / (n - 1)) ** .35
         for dy, z in prof:
-            V.append((a * (1.05 - .08 * (dy < 0) * e), b_ + dy * e + .5 * (1 - e), .6 + z * (.95 + .05 * e))); UV.append((a, dy)); B.append(9)
+            V.append((a * (1.09 - .12 * (dy < 0) * e), b_ + dy * e - .6 * (1 - e), .9 + z * (.55 + .45 * e))); UV.append((a, dy)); B.append(9)
     o = mesh("pied de col", V, grid_faces(n, len(prof)), mc, root, uvs=UV, angle=None); set_attr(o, "bord", B); fix_normals(o)
     solidify(o, .2, 0); subdiv(o, 2)
     return dict(detail=dict(target=(5.5, 56.5, 2.5), width=25, az=-16, el=54))
@@ -222,13 +222,14 @@ def cap(color, root):
     nu, nv = 90, 40; V, UV, dd = [], [], []
     for i in range(nu):
         u = -1 + 2 * i / (nu - 1); t = u * math.radians(74)
-        p0 = np.array([A * math.sin(t) * 1.0, -B * math.cos(t), .15])
-        wd = 7.3 * max(0, 1 - abs(u) ** 2.9) ** .58 + .02
+        p0 = np.array([A * math.sin(t) * .955, -B * math.cos(t) * .955, .15])
+        wd = .3 + 7.4 * max(0, 1 - abs(u) ** 2.9) ** .58
         xo = p0[0] + wd * .13 * u; yo = p0[1] - wd
         p1 = np.array([xo, yo, 0])
         for j in range(nv):
             w = j / (nv - 1); q = p0 * (1 - w) + p1 * w
-            z = .35 - 2.1 * (q[0] / 9.1) ** 2 * (.3 + .7 * w) - .8 * w ** 1.5
+            g_ = w * min(1, wd / 7.3)      # la visière naît dans la calotte et plonge avec la distance
+            z = .62 - 2.3 * (q[0] / 9.1) ** 2 * g_ ** .9 - .9 * g_ ** 1.5
             V.append((q[0], q[1], z)); UV.append((q[0], q[1])); dd.append(w * np.linalg.norm(p1 - p0))
     mv = Mat("visiere", col, .9); mv.vary(.04, scale=.3); mv.weave(mv.uv(), .12, .016, .14, irregular=.1)
     L_ = mv.attr("bande"); fr_ = mv.math("FLOORED_MODULO", L_, .85)

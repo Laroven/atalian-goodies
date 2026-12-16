@@ -25,9 +25,9 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       <header className="sticky top-0 z-30 border-b border-line bg-white lg:border-0">
         <div className="wrap flex flex-wrap items-center gap-x-2 py-2.5 sm:gap-x-4 lg:flex-nowrap lg:gap-x-10 lg:py-3">
           <MobileNav backOffice={backOffice} />
-          <Link href="/" className="flex shrink-0 items-center gap-4 rounded-md" aria-label="ATALIAN Plateforme Goodies — accueil">
+          <Link href="/" className="flex shrink-0 items-center gap-4 rounded-md">
             <Logo className="h-9 sm:h-12" />
-            <span className="hidden border-l border-line pl-4 leading-tight whitespace-nowrap xl:block"><span className="block font-heading font-bold">Plateforme Goodies</span><span className="text-sm text-grey">Espace collaborateurs</span></span>
+            <span className="hidden border-l border-line pl-4 leading-tight whitespace-nowrap xl:block"><span className="block font-heading font-bold">Plateforme Goodies</span><span className="text-sm text-grey">Espace collaborateurs</span></span><span className="sr-only">, retour à l&apos;accueil</span>
           </Link>
           <div className="order-last mt-2.5 w-full min-w-0 lg:order-none lg:mx-auto lg:mt-0 lg:w-auto lg:max-w-2xl lg:flex-1"><Suspense><SearchBox /></Suspense></div>
           <div className="ml-auto flex shrink-0 items-center sm:gap-1 lg:ml-0">
