@@ -10,6 +10,7 @@ export const PERMISSIONS = {
   "orders.view_region": ["Voir les commandes de sa région", "Commandes"],
   "orders.view_all": ["Voir toutes les commandes", "Commandes"],
   "orders.manage": ["Traiter les commandes et la production", "Commandes"],
+  "artwork.prepare": ["Déposer les visuels à faire valider (interne Fanystyle)", "Commandes"],
   "approvals.review": ["Valider les supports de communication", "Commandes"],
   "shipments.manage": ["Gérer les expéditions", "Logistique"],
   "stock.view": ["Consulter les stocks", "Logistique"],
@@ -36,8 +37,10 @@ export const PERMISSIONS = {
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
-/** Permissions réservées au personnel Fanystyle : jamais attribuables à un rôle client. */
-export const PROVIDER_ONLY: Permission[] = ["catalog.costs", "suppliers.manage", "replenishment.manage"];
+/** Permissions réservées au personnel Fanystyle : jamais attribuables à un rôle client (doublé en base par app.guard_role_permission). */
+export const PROVIDER_ONLY: Permission[] = ["catalog.costs", "catalog.manage", "suppliers.manage", "orders.manage", "artwork.prepare", "shipments.manage", "stock.view", "stock.manage", "replenishment.manage", "requests.manage", "roles.manage", "billing.manage", "settings.manage"];
+/** Séparation des responsabilités : celui qui fabrique ne valide pas. */
+export const CLIENT_ONLY: Permission[] = ["approvals.review"];
 /** Ouvre l'accès au back-office. */
 const BACK_OFFICE: Permission[] = ["orders.view_region", "orders.view_all", "orders.manage", "approvals.review", "catalog.manage", "users.view_region", "users.view", "stock.view", "billing.view", "stats.view", "stats.view_region", "requests.manage", "content.manage"];
 export const canAccessBackOffice = (p: ReadonlySet<string>) => BACK_OFFICE.some((k) => p.has(k));
@@ -51,7 +54,7 @@ export const ROLES: RoleSeed[] = [
   { key: "admin_atalian", name: "Administrateur ATALIAN", side: "client", isAdmin: true, description: "Administre les utilisateurs et consulte l'ensemble de l'activité.", permissions: [...shopper, "orders.view_all", "stats.view", "users.view", "users.manage", "structure.manage", "searches.view", "billing.view", "sustainability.review", "audit.view", "exports.run"] },
   { key: "fanystyle_admin", name: "Administrateur Fanystyle", side: "provider", isAdmin: true, description: "Administre l'ensemble de la plateforme.", permissions: ALL_PERMISSIONS.filter((p) => p !== "approvals.review") },
   { key: "fanystyle_commercial", name: "Fanystyle — Commercial", side: "provider", description: "Suit les commandes, les besoins et les tarifs.", permissions: ["catalog.view", "catalog.manage", "catalog.costs", "orders.view_all", "requests.manage", "searches.view", "stats.view", "exports.run", "suppliers.manage"] },
-  { key: "fanystyle_graphisme", name: "Fanystyle — Graphisme", side: "provider", description: "Prépare les visuels et BAT.", permissions: ["catalog.view", "orders.view_all", "requests.manage", "content.manage"] },
+  { key: "fanystyle_graphisme", name: "Fanystyle — Graphisme", side: "provider", description: "Prépare les visuels et BAT.", permissions: ["catalog.view", "orders.view_all", "artwork.prepare", "requests.manage", "content.manage"] },
   { key: "fanystyle_production", name: "Fanystyle — Production", side: "provider", description: "Organise la fabrication.", permissions: ["catalog.view", "orders.view_all", "orders.manage", "stock.view"] },
   { key: "fanystyle_logistique", name: "Fanystyle — Logistique", side: "provider", description: "Gère stocks, réceptions et expéditions.", permissions: ["catalog.view", "orders.view_all", "shipments.manage", "stock.view", "stock.manage", "replenishment.manage", "suppliers.manage"] },
   { key: "fanystyle_administration", name: "Fanystyle — Administration", side: "provider", description: "Prépare la facturation.", permissions: ["catalog.view", "orders.view_all", "billing.view", "billing.manage", "stats.view", "exports.run"] },

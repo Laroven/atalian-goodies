@@ -16,3 +16,10 @@ export async function seedReference(url: string) {
     console.log("→ référentiel : permissions et rôles");
   } finally { await sql.end(); }
 }
+
+/** Destinataires par défaut des notifications et lignes de réglages : communs à la démonstration et à une installation réelle. */
+const RULES: [string, string[]][] = [["order.created", ["fanystyle_admin", "fanystyle_commercial"]], ["approval.required", ["communication"]], ["artwork.needed", ["fanystyle_graphisme", "fanystyle_admin"]], ["approval.approved", ["fanystyle_production", "fanystyle_graphisme"]], ["stock.alert", ["fanystyle_admin", "fanystyle_logistique"]], ["search.no_result", ["fanystyle_admin", "fanystyle_commercial"]], ["request.created", ["fanystyle_admin", "fanystyle_commercial"]]];
+export async function organizationDefaults(tx: postgres.TransactionSql, org: string) {
+  for (const [event, roles] of RULES) for (const r of roles) await tx`insert into notification_rules values (${org}, ${event}, ${r}) on conflict do nothing`;
+  for (const k of ["orders", "billing", "search", "support"]) await tx`insert into site_settings (organization_id, key, value) values (${org}, ${k}, '{}') on conflict do nothing`;
+}

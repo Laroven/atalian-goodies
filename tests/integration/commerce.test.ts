@@ -2,18 +2,18 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Session } from "@/server/auth/accounts";
 import { closePools, withService, withUser } from "@/server/db";
-import { decide, resubmit } from "@/server/services/approvals";
+import { decide, prepareArtwork, resubmit } from "@/server/services/approvals";
 import { attachInvoice, createBatches, listBatches, previewBatches, setBatchStatus } from "@/server/services/billing";
 import { getCart, reorder } from "@/server/services/cart";
 import { getProduct, listProducts, toggleFavorite } from "@/server/services/catalog";
 import { listGaps } from "@/server/services/needs";
 import { cancelOwnOrder, getOrder, placeOrder, setItemStatus } from "@/server/services/orders";
-import { importCatalog, setProductStatus } from "@/server/services/products";
+import { importCatalog, saveKit, setProductStatus } from "@/server/services/products";
 import { logEmptySearch } from "@/server/services/search-log";
 import { createShipment, markDelivered } from "@/server/services/shipments";
 import { dashboard } from "@/server/services/stats";
 import { createReplenishment, receiveReplenishment, recordMovement } from "@/server/services/stock";
-import { add, as, checkout, custom, one, order, setStock, variant } from "./helpers";
+import { add, artwork, as, checkout, custom, one, order, setStock, variant } from "./helpers";
 
 let a: Session, b: Session, com: Session, fany: Session;
 beforeAll(async () => { a = await as("collaborateur"); b = await as("collaborateur2"); com = await as("communication"); fany = await as("admin.fanystyle"); });
@@ -120,13 +120,13 @@ describe("validation des kakémonos", () => {
   it("modification demandée → nouvelle version → approbation → modification = approbation annulée", async () => {
     const { number, items } = await order(a, [["kakemono-roll-up", 1, true]]), it0 = items[0]!;
     await decide(com, { requestId: it0.request!, versionId: it0.version!, decision: "changes_requested", comment: "Logo trop petit" });
-    await resubmit(a, it0.id, { ...custom, title: "Version 2" }, null);
+    await resubmit(a, it0.id, { ...custom, title: "Version 2" }, await artwork(a));
     await expect(decide(com, { requestId: it0.request!, versionId: it0.version!, decision: "approved", comment: "" })).rejects.toThrow("nouvelle version");
     const v2 = (await getOrder(a, number))!.items[0]!.approval!;
     await decide(com, { requestId: it0.request!, versionId: v2.currentVersionId, decision: "approved", comment: "" });
     expect((await getOrder(a, number))!.status).toBe("validated");
     await expect(resubmit(b, it0.id, custom, null)).rejects.toThrow("Seul le demandeur");
-    await resubmit(a, it0.id, { ...custom, title: "Version 3" }, null);
+    await resubmit(a, it0.id, { ...custom, title: "Version 3" }, await artwork(a));
     const o = (await getOrder(a, number))!;
     expect([o.status, o.items[0]!.approval!.approvedVersionId]).toEqual(["pending_approval", null]);
     expect(o.items[0]!.approval!.history.map((h) => h.action)).toEqual(["submitted", "changes_requested", "resubmitted", "approved", "invalidated", "resubmitted"]);
@@ -141,6 +141,41 @@ describe("validation des kakémonos", () => {
     expect((await getOrder(a, number))!.status).toBe("rejected");
     expect((await withUser(a, (tx) => tx`select 1 from notifications where type = 'approval.rejected' and link = ${"/commandes/" + number}`)).length).toBe(1);
     await expect(decide(com, { requestId: items[0]!.request!, versionId: items[0]!.version!, decision: "approved", comment: "" })).rejects.toThrow("déjà été traitée");
+  });
+  it("sans visuel, aucun accord possible ; le graphisme dépose, la communication décide", async () => {
+    const { number, items } = await order(a, [["kakemono-roll-up", 1, true]]), i = items[0]!, graph = await as("graphisme.fanystyle");
+    await expect(decide(com, { requestId: i.request!, versionId: i.version!, decision: "approved", comment: "" })).rejects.toThrow("visuel réel");
+    expect((await withUser(graph, (tx) => tx`select 1 from notifications where type = 'artwork.needed' and link = ${"/admin/validations/" + i.request}`)).length).toBe(1);
+    await expect(prepareArtwork(com, i.id, await artwork(com), "")).rejects.toThrow("autorisation");
+    await prepareArtwork(graph, i.id, await artwork(graph), "BAT composé");
+    const v = (await getOrder(com, number))!.items[0]!.approval!;
+    expect([v.status, v.versions[0]!.no, v.versions[0]!.customization.title]).toEqual(["pending", 2, custom.title]);
+    await decide(com, { requestId: i.request!, versionId: v.currentVersionId, decision: "approved", comment: "" });
+    await setItemStatus(fany, i.id, "in_production", "");
+  });
+  it("une commande annulée ne peut plus être approuvée ni relancée, même directement en base", async () => {
+    const { number, items } = await order(a, [["kakemono-roll-up", 1, true]]), i = items[0]!;
+    await resubmit(a, i.id, custom, await artwork(a));
+    const v = (await getOrder(a, number))!.items[0]!.approval!.currentVersionId;
+    await cancelOwnOrder(a, number, "Événement reporté");
+    await expect(decide(com, { requestId: i.request!, versionId: v, decision: "approved", comment: "" })).rejects.toThrow("annulée");
+    expect((await getOrder(a, number))!.items[0]!.approval!.status).toBe("cancelled");
+    await expect(withService((tx) => tx`update order_items set status = 'received' where id = ${i.id}`)).rejects.toThrow("clôturée");
+  });
+  it("un kit contenant un support soumis à validation l'est aussi", async () => {
+    const kit = await one<{ id: string; items: { variantId: string; quantity: number }[] }>((tx) => tx`select p.id, (select jsonb_agg(jsonb_build_object('variantId', variant_id, 'quantity', quantity)) from kit_items k where k.kit_product_id = p.id) items from products p where p.is_kit order by p.ref limit 1`);
+    const needs = () => one<{ n: boolean }>((tx) => tx`select app.needs_approval(${kit.id}) n`).then((r) => r.n);
+    expect(await needs()).toBe(false);
+    await saveKit(fany, kit.id, [...kit.items, { variantId: await variant("kakemono-roll-up"), quantity: 1 }]);
+    expect(await needs()).toBe(true);
+    await saveKit(fany, kit.id, kit.items);
+  });
+  it("une commande s'impute à une agence de sa région et à un centre de coût cohérent", async () => {
+    const far = await one<{ a: string; cc: string }>((tx) => tx`select a.id a, c.id cc from agencies a join cost_centers c on c.agency_id = a.id where a.region_id <> ${a.regionId} and a.organization_id = ${a.orgId} limit 1`);
+    await add(a, await variant("carnet-a5"), 10);
+    await expect(placeOrder(a, await checkout(a, { agencyId: far.a }))).rejects.toThrow("votre région");
+    await expect(placeOrder(a, await checkout(a, { costCenterId: far.cc }))).rejects.toThrow("pas rattaché");
+    await withService((tx) => tx`delete from cart_items`);
   });
   it("panier mixte : règle « séparer » puis règle « bloquer »", async () => {
     const free = await order(a, [["carnet-a5", 10], ["kakemono-roll-up", 1, true]]);

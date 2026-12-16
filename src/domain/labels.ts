@@ -71,6 +71,7 @@ export const APPROVAL_ACTION: Record<string, string> = {
   approved: "Visuel approuvé",
   rejected: "Demande refusée",
   changes_requested: "Modification demandée",
+  cancelled: "Demande close par l'annulation",
   invalidated: "Approbation précédente annulée",
 };
 export const USER_STATUS: Record<string, { label: string; tone: string }> = {
@@ -82,6 +83,7 @@ export const EVENTS: Record<string, string> = {
   "order.created": "Nouvelle commande",
   "order.status": "Changement de statut de commande",
   "order.shipped": "Expédition",
+  "artwork.needed": "Visuel à composer",
   "approval.required": "Validation requise",
   "approval.approved": "Visuel accepté",
   "approval.rejected": "Demande refusée",
@@ -96,5 +98,6 @@ export const APPROVAL_STATUS: Record<string, { label: string; tone: string }> = 
   changes_requested: { label: "Modification demandée", tone: "info" },
   approved: { label: "Validé", tone: "ok" },
   rejected: { label: "Refusé", tone: "bad" },
+  cancelled: { label: "Annulé", tone: "mute" },
 };
 export const DOCUMENT_KIND: Record<string, string> = { technical: "Fiche technique", rse_evidence: "Justificatif RSE", bat: "BAT validé", certificate: "Certificat" };

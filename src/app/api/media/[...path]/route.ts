@@ -11,8 +11,8 @@ export async function GET(req: Request, { params }: RouteContext<"/api/media/[..
   if (!s) return Response.json({ error: "Authentification requise" }, { status: 401 });
   const key = (await params).path.join("/"), width = [160, 480, 960, 1600].find((w) => String(w) === new URL(req.url).searchParams.get("w")) ?? 480;
   // Seuls les visuels de démonstration et les images produit de l'organisation sont servis ici.
-  const allowed = key.startsWith("demo/") || key.startsWith(`${s.orgId}/product_image/`);
-  const id = `${key}@${width}`, hit = cache.get(id), src = hit ?? (allowed && !key.includes("..") ? await storage.get(key) : null);
+  const allowed = !key.includes("..") && (key.startsWith("demo/products/") || key.startsWith("demo/scenes/") || key.startsWith(`${s.orgId}/product_image/`));
+  const id = `${key}@${width}`, hit = allowed ? cache.get(id) : undefined, src = hit ?? (allowed ? await storage.get(key) : null);
   if (!src) return new Response(PLACEHOLDER, { headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=60" } });
   const body = hit ?? (await sharp(src).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer());
   if (!hit && process.env.NODE_ENV === "production") { if (cache.size > 400) cache.delete(cache.keys().next().value!); cache.set(id, body); }

@@ -10,7 +10,7 @@ export type Filters = { q?: string; category?: string; criteria?: string[]; min?
 
 const cardColumns = (tx: Tx) => tx`
   p.id, p.slug, p.ref, p.name, p.short_description short, c.name category, p.min_quantity "min", p.order_multiple multiple, p.supply_mode "supplyMode", p.is_kit "isKit", p.is_new "isNew",
-  coalesce(p.requires_approval, c.requires_approval) approval,
+  app.needs_approval(p.id) approval,
   (select i.storage_path from product_images i where i.product_id = p.id order by i.position limit 1) image,
   (select min(t.unit_price_cents) from price_tiers t where t.product_id = p.id) "fromCents",
   (select count(*)::int from product_variants v where v.product_id = p.id and v.is_active) variants,

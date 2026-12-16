@@ -33,5 +33,5 @@ export async function requireUser(permission?: Permission | Permission[]): Promi
 }
 export async function requestMeta() {
   const h = await headers();
-  return { ip: env().TRUST_PROXY ? (h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "inconnue") : "directe", userAgent: h.get("user-agent") ?? "" };
+  return { ip: env().TRUST_PROXY ? (h.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "inconnue") : "directe", userAgent: h.get("user-agent") ?? "" };
 }

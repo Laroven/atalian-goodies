@@ -48,7 +48,8 @@ async function createSession(tx: Tx, userId: string, orgId: string, userAgent: s
 
 export async function login(identifier: string, password: string, meta: { ip: string; userAgent: string }) {
   const id = identifier.trim().toLowerCase();
-  await rateLimit("login:ip", meta.ip, 60, 15);
+  // Sans proxy de confiance, l'adresse est inconnue : une limite commune bloquerait tout le monde.
+  if (meta.ip !== "directe") await rateLimit("login:ip", meta.ip, 60, 15);
   await rateLimit("login:id", id, 6, 15, "Trop de tentatives sur ce compte. Réessayez dans 15 minutes.");
   const token = await withService(async (tx) => {
     const u = await verifyCredentials(tx, id, password);
@@ -84,7 +85,7 @@ export const loadSession = (token: string): Promise<Session | null> =>
 
 /** Étape MFA encore due : inscription, saisie du code, ou rien. */
 export const mfaStep = (s: Session): "enroll" | "verify" | null =>
-  s.mfaVerified ? null : s.mfaEnrolled ? "verify" : s.isAdmin && mfaRequiredForAdmins() ? "enroll" : null;
+  s.mfaVerified ? null : s.mfaEnrolled ? "verify" : (s.isAdmin || s.permissions.has("approvals.review")) && mfaRequiredForAdmins() ? "enroll" : null;
 
 export const logout = (token: string) => withService((tx) => tx`delete from sessions where token_hash = ${sha256(token)}`);
 
@@ -131,7 +132,7 @@ export async function issueToken(tx: Tx, kind: "invite" | "reset", user: { id: s
 }
 export async function requestReset(identifier: string, ip: string) {
   const id = identifier.trim().toLowerCase();
-  await rateLimit("reset:ip", ip, 20, 60);
+  if (ip !== "directe") await rateLimit("reset:ip", ip, 20, 60);
   await rateLimit("reset:id", id, 4, 60);
   await withService(async (tx) => {
     const [u] = await tx<{ id: string; email: string; full_name: string; organization_id: string }[]>`

@@ -1,6 +1,6 @@
 /** Jeu de démonstration entièrement fictif. Refuse de s'exécuter en production. */
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import { orderTotals, shippingFee, unitPrice, type Tier } from "../../src/domain/pricing.ts";
@@ -8,6 +8,7 @@ import { deriveOrderStatus, type ItemStatus } from "../../src/domain/order-state
 import { hashPassword } from "../../src/server/auth/crypto.ts";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "./demo-accounts.ts";
 import { COLORS, KITS, PRODUCTS } from "./demo-products.ts";
+import { organizationDefaults } from "./reference.ts";
 
 const STORAGE = path.resolve(import.meta.dirname, "../../storage");
 /** Générateur déterministe : les données sont identiques à chaque réinitialisation. */
@@ -159,6 +160,9 @@ export async function seedDemo(url: string) {
       const bill = (rc: string) => ({ name: `Facturation ${rc} (démo)`, line1: "1 rue de la Démonstration", postalCode: "00000", city: "À renseigner" });
       const method = { name: "Livraison standard", feeCents: 1290, freeFromCents: 30000, leadMin: 2, leadMax: 4 };
       const bes = Object.fromEntries((await tx`select b.id, r.code from billing_entities b join regions r on r.id = b.region_id where b.organization_id = ${org}`).map((r) => [r.code, r.id]));
+      const artwork = readFileSync(path.join(STORAGE, "demo/artworks/kakemono-forum-emploi.png")), artworkSha = createHash("sha256").update(artwork).digest("hex");
+      const artworkFile = await one(tx`insert into files (organization_id, kind, storage_path, original_name, mime, size_bytes, sha256, is_demo) values (${org}, 'artwork', 'demo/artworks/kakemono-forum-emploi.png', 'Kakémono forum emploi (fictif).png', 'image/png', ${artwork.length}, ${artworkSha}, true) returning id`);
+      let pendingArtwork = 0;
       const PATHS: Record<string, ItemStatus[]> = {
         delivered: ["received", "preparing", "ready", "shipped", "delivered"], shipped: ["received", "preparing", "ready", "shipped"], ready: ["received", "preparing", "ready"],
         preparing: ["received", "preparing"], in_production: ["received", "in_production"], received: ["received"], cancelled: ["received", "cancelled"],
@@ -184,9 +188,11 @@ export async function seedDemo(url: string) {
           if (x.p.approval) {
             const com = users.communication!, dec = ["changes_requested", "rejected"].includes(end) ? end : steps.includes("validated") ? "approved" : null;
             const details = { title: "Forum emploi (exemple)", message: "Rejoignez nos équipes", instructions: "Visuel fictif de démonstration." };
-            const ver = await one(tx`insert into artwork_versions (order_item_id, version_no, customization, sha256, created_by, created_at) values (${it}, 1, ${tx.json(details)}, ${createHash("sha256").update(JSON.stringify(details)).digest("hex")}, ${u.id}, ${new Date(t0)}) returning id`);
+            // Un accord suppose un visuel ; une demande en attente sur deux attend encore celui du graphisme.
+            const file = dec || pendingArtwork++ % 2 === 0 ? artworkFile : null, sha = file ? artworkSha : createHash("sha256").update(JSON.stringify(details)).digest("hex");
+            const ver = await one(tx`insert into artwork_versions (order_item_id, version_no, customization, file_id, sha256, created_by, created_at) values (${it}, 1, ${tx.json(details)}, ${file}, ${sha}, ${u.id}, ${new Date(t0)}) returning id`);
             const req = await one(tx`insert into approval_requests (organization_id, order_item_id, status, current_version_id, approved_version_id, approved_sha256, decided_by, decided_at, created_at)
-              values (${org}, ${it}, ${dec ?? "pending"}, ${ver}, ${dec === "approved" ? ver : null}, ${dec === "approved" ? createHash("sha256").update(JSON.stringify(details)).digest("hex") : null}, ${dec ? com.id : null}, ${dec ? new Date(t0 + day) : null}, ${new Date(t0)}) returning id`);
+              values (${org}, ${it}, ${dec ?? "pending"}, ${ver}, ${dec === "approved" ? ver : null}, ${dec === "approved" ? sha : null}, ${dec ? com.id : null}, ${dec ? new Date(t0 + day) : null}, ${new Date(t0)}) returning id`);
             await tx`insert into approval_history (approval_request_id, action, actor_id, actor_label, artwork_version_id, at) values (${req}, 'submitted', ${u.id}, ${u.name}, ${ver}, ${new Date(t0)})`;
             if (dec) await tx`insert into approval_history (approval_request_id, action, actor_id, actor_label, comment, artwork_version_id, at) values (${req}, ${dec}, ${com.id}, ${com.name}, ${dec === "approved" ? null : dec === "rejected" ? "Le message ne correspond pas à la campagne en cours." : "Merci d'agrandir la zone de protection autour du logo."}, ${ver}, ${new Date(t0 + day)})`;
           }
@@ -232,8 +238,7 @@ export async function seedDemo(url: string) {
       const rep = await one(tx`insert into replenishments (organization_id, number, supplier_id, warehouse_id, status, expected_at, notes, created_by) values (${org}, app.next_number(${org}, 'APP'), ${suppliers[0]!}, ${wh}, 'ordered', current_date + 12, 'Réapprovisionnement de démonstration', ${admin.id}) returning id`);
       for (const [s, q] of [["housse-ordinateur", 100], ["lunch-box", 144]] as const) await tx`insert into replenishment_items (replenishment_id, variant_id, quantity_ordered) values (${rep}, ${made[s]!.variants[0]!.id}, ${q})`;
       await tx`insert into inventory (variant_id, warehouse_id, physical, alert_threshold) values (${made["carnet-a5"]!.variants[0]!.id}, ${wh2}, 120, 0)`;
-      for (const [e, rs] of [["order.created", ["fanystyle_admin", "fanystyle_commercial"]], ["approval.required", ["communication"]], ["approval.approved", ["fanystyle_production", "fanystyle_graphisme"]], ["stock.alert", ["fanystyle_admin", "fanystyle_logistique"]], ["search.no_result", ["fanystyle_admin", "fanystyle_commercial"]], ["request.created", ["fanystyle_admin", "fanystyle_commercial"]]] as [string, string[]][]) for (const r of rs) await tx`insert into notification_rules values (${org}, ${e}, ${r})`;
-      for (const k of ["orders", "billing", "search", "support"]) await tx`insert into site_settings (organization_id, key, value) values (${org}, ${k}, '{}')`;
+      await organizationDefaults(tx, org);
       for (const s of ["carnet-a5", "gourde-isotherme"]) await tx`insert into favorites values (${users.collaborateur!.id}, ${made[s]!.id})`;
       await tx`insert into notifications (organization_id, user_id, type, title, body, link) select ${org}, ${users.communication!.id}, 'approval.required', 'Validation requise — ' || o.number, i.name || ' (' || i.quantity || ')', '/admin/validations/' || a.id from approval_requests a join order_items i on i.id = a.order_item_id join orders o on o.id = i.order_id where a.status = 'pending'`;
       await tx`insert into notifications (organization_id, user_id, type, title, body, link) select ${org}, ${users.collaborateur!.id}, 'order.shipped', 'Commande ' || number || ' expédiée', 'Votre commande est en route.', '/commandes/' || number from orders where user_id = ${users.collaborateur!.id} and status = 'shipped'`;

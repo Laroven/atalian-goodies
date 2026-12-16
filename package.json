@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "npm run db:start && next dev -p 3400",
+    "dev": "npm run db:start && next dev -H 127.0.0.1 -p 3400",
     "build": "next build",
     "start": "next start -p 3400",
     "lint": "eslint src scripts tests",

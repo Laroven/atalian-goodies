@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { loadSession, login, type Session } from "@/server/auth/accounts";
-import { sha256 } from "@/server/auth/crypto";
+import { decrypt, sha256 } from "@/server/auth/crypto";
 import { withService } from "@/server/db";
 import { addToCart } from "@/server/services/cart";
+import { saveUpload } from "@/server/services/files";
 import { placeOrder } from "@/server/services/orders";
 import { DEMO_PASSWORD } from "../../scripts/seed/demo-accounts.ts";
 
@@ -29,3 +30,9 @@ export async function order(s: Session, lines: [string, number, boolean?][]) {
   return { number, items };
 }
 export const digest = sha256;
+export const artwork = (s: Session) => saveUpload(s, new File([`%PDF-1.4\n${randomUUID()}`], "visuel.pdf"), "artwork");
+/** Lien d'accès : chiffré en base, relu ici comme le ferait le service d'envoi. */
+export const secretMail = async (recipient: string) => {
+  const m = await one<{ html: string; secret: string; status: string }>((tx) => tx`select html, secret_html secret, status from email_outbox where recipient = ${recipient} and secret_html is not null order by created_at desc limit 1`);
+  return { ...m, token: /(?:reinitialisation|invitation)\/([\w-]+)/.exec(decrypt(m.secret, process.env.APP_SECRET!))![1]! };
+};

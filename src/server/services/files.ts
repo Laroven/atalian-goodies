@@ -20,8 +20,9 @@ export function sniff(b: Buffer): { mime: string; ext: string } | null {
   if (hex.startsWith("52494646") && b.subarray(8, 12).toString("latin1") === "WEBP") return { mime: "image/webp", ext: "webp" };
   return null;
 }
-/** Contrôle heuristique des PDF actifs. Ne remplace pas un antivirus (voir docs/SECURITY.md). */
-const suspicious = (b: Buffer, mime: string) => mime === "application/pdf" && /\/(JavaScript|JS|Launch|EmbeddedFile|OpenAction)\b/.test(b.toString("latin1"));
+/** Les noms PDF peuvent être encodés (#61 = a) : ils sont décodés avant recherche.
+ * Contrôle heuristique des PDF actifs. Ne remplace pas un antivirus (voir docs/SECURITY.md). */
+const suspicious = (b: Buffer, mime: string) => mime === "application/pdf" && /\/(JavaScript|JS|Launch|EmbeddedFile|OpenAction)\b/.test(b.toString("latin1").replace(/#([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))));
 
 export async function saveUpload(s: Session, file: File, kind: Kind): Promise<string> {
   if (!file.size) throw new DomainError("Le fichier est vide.");

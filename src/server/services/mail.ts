@@ -1,5 +1,6 @@
 import "server-only";
 import type { Tx } from "../db";
+import { encrypt } from "../auth/crypto";
 import { env } from "../env";
 
 type Mail = { orgId: string | null; to: string; template: string; dedupeKey: string; subject: string; title: string; body: string; cta?: { label: string; href: string } };
@@ -22,8 +23,12 @@ ${m.cta ? `<tr><td style="padding:24px 32px 0"><a href="${esc(base + m.cta.href)
  * Dépose un e-mail dans la boîte d'envoi, dans la transaction métier. La clé de déduplication empêche tout doublon.
  * Seul le transport « capture » existe aujourd'hui : le message est consultable en back-office et n'est envoyé à personne.
  */
+/** Modèles dont le lien ouvre un accès : le contenu lisible est masqué, l'original est chiffré pour le seul service d'envoi. */
+const SECRET = ["invite", "reset"];
 export async function sendMail(tx: Tx, m: Mail) {
-  await tx`insert into email_outbox (organization_id, dedupe_key, recipient, template, subject, html, status, attempts, sent_at)
-    values (${m.orgId}, ${m.dedupeKey}, ${m.to}, ${m.template}, ${m.subject}, ${renderMail(m)}, 'captured', 1, now())
+  const secret = SECRET.includes(m.template), html = renderMail(m);
+  const shown = secret ? renderMail({ ...m, cta: undefined, body: `${m.body} [Lien d'accès personnel masqué]` }) : html;
+  await tx`insert into email_outbox (organization_id, dedupe_key, recipient, template, subject, html, secret_html, status, attempts, sent_at)
+    values (${m.orgId}, ${m.dedupeKey}, ${m.to}, ${m.template}, ${m.subject}, ${shown}, ${secret ? encrypt(html, env().APP_SECRET) : null}, 'captured', 1, now())
     on conflict (dedupe_key) do nothing`;
 }

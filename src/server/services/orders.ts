@@ -34,6 +34,15 @@ export const stockDemands = (id: string, i: Omit<ItemRow, "status" | "requires_a
     ? i.components.map((c) => ({ itemId: id, variantId: c.variantId, quantity: c.quantity * i.quantity, name: `${i.name} — ${c.name}` }))
     : [{ itemId: id, variantId: i.variant_id, quantity: i.quantity, name: i.name }];
 
+/** Avec un visuel, la communication est saisie ; sans visuel, c'est d'abord au graphisme d'en composer un. */
+export const notifyArtwork = (tx: Tx, s: Session, a: { requestId: string; version: number; hasFile: boolean; number: string; product: string }) =>
+  notify(tx, { orgId: s.orgId, event: a.hasFile ? "approval.required" : "artwork.needed", key: `${a.requestId}:${a.version}`, title: `${a.hasFile ? (a.version > 1 ? "Nouvelle version à valider" : "Validation requise") : "Visuel à composer"} — ${a.number}`, body: `${a.product}, version ${a.version}, par ${s.name}.`, link: `/admin/validations/${a.requestId}`, exceptUserId: a.version > 1 ? s.userId : null });
+/** Une ligne annulée n'attend plus de décision. */
+const closeApproval = async (tx: Tx, s: Session, itemId: string, reason: string) => {
+  const [r] = await tx<{ id: string; v: string }[]>`update approval_requests set status = 'cancelled' where order_item_id = ${itemId} and status <> 'rejected' returning id, current_version_id v`;
+  if (r) await tx`insert into approval_history (approval_request_id, action, actor_id, actor_label, comment, artwork_version_id) values (${r.id}, 'cancelled', ${s.userId}, ${s.name}, ${reason}, ${r.v})`;
+};
+
 /** Recalcule le statut de la commande à partir de ses lignes et prévient le demandeur si ce statut change. */
 export async function refreshOrder(tx: Tx, w: { userId: string }, orderId: string) {
   const [o] = await tx<{ status: ItemStatus; number: string; user_id: string; organization_id: string; region_id: string | null }[]>`select status, number, user_id, organization_id, region_id from orders where id = ${orderId} for update`;
@@ -65,7 +74,8 @@ export const placeOrder = (s: Session, i: z.output<typeof checkoutSchema>) => wi
   const [addr] = await tx<{ label: string; line1: string; line2: string | null; postalCode: string; city: string; country: string }[]>`select label, line1, line2, postal_code "postalCode", city, country from addresses where id = ${i.addressId} and organization_id = ${s.orgId} and is_authorized`;
   const [method] = await tx<{ name: string; feeCents: number; freeFromCents: number | null; leadMin: number; leadMax: number }[]>`select name, fee_cents "feeCents", free_from_cents "freeFromCents", lead_min_days "leadMin", lead_max_days "leadMax" from shipping_methods where id = ${i.shippingMethodId} and organization_id = ${s.orgId} and is_active`;
   if (!ag || !addr || !method) throw new DomainError("Agence, adresse ou mode de livraison invalide.");
-  if (i.costCenterId && !(await tx`select 1 from cost_centers where id = ${i.costCenterId} and organization_id = ${s.orgId} and is_active`).length) throw new DomainError("Centre de coût invalide.");
+  if ((await ownRegionOnly(tx, s)) && ag.region_id !== s.regionId) throw new DomainError("Vous ne pouvez commander que pour une agence de votre région.", "forbidden");
+  if (i.costCenterId && !(await tx`select 1 from cost_centers where id = ${i.costCenterId} and organization_id = ${s.orgId} and is_active and (agency_id is null or agency_id = ${ag.id})`).length) throw new DomainError("Ce centre de coût n'est pas rattaché à l'agence choisie.");
   const [bill] = await tx<{ id: string; name: string; line1: string; postalCode: string; city: string; vatNumber: string | null; legal_entity_id: string | null }[]>`
     select id, name, line1, postal_code "postalCode", city, vat_number "vatNumber", legal_entity_id from billing_entities where organization_id = ${s.orgId} and is_active
       and (agency_id = ${ag.id} or (agency_id is null and region_id = ${ag.region_id}) or is_default) order by (agency_id = ${ag.id}) desc nulls last, (region_id = ${ag.region_id}) desc nulls last limit 1`;
@@ -91,7 +101,7 @@ export const placeOrder = (s: Session, i: z.output<typeof checkoutSchema>) => wi
       const v = await addVersion(tx, s, it!.id, l.customization!, l.artworkFileId);
       const [r] = await tx<{ id: string }[]>`insert into approval_requests (organization_id, order_item_id, current_version_id) values (${s.orgId}, ${it!.id}, ${v}) returning id`;
       await tx`insert into approval_history (approval_request_id, action, actor_id, actor_label, artwork_version_id) values (${r!.id}, 'submitted', ${s.userId}, ${s.name}, ${v})`;
-      await notify(tx, { orgId: s.orgId, event: "approval.required", key: `${r!.id}:1`, title: `Validation requise — ${o!.number}`, body: `${l.name} (${l.quantity}) demandé par ${s.name}.`, link: `/admin/validations/${r!.id}` });
+      await notifyArtwork(tx, s, { requestId: r!.id, version: 1, hasFile: !!l.artworkFileId, number: o!.number, product: `${l.name} (${l.quantity})` });
     }
     if (!l.approval || cfg.reserveOn === "order") demands.push(...stockDemands(it!.id, { supply_mode: l.supplyMode, variant_id: l.variantId, quantity: l.quantity, name: l.name, components: l.components }));
   }
@@ -126,7 +136,7 @@ export const setItemStatus = (s: Session, itemId: string, to: ItemStatus, commen
   if (to === "cancelled" && !comment) throw new DomainError("Indiquez le motif d'annulation.");
   const siblings = await tx<{ status: ItemStatus }[]>`select status from order_items where order_id = ${i.order_id}`;
   if (to !== "cancelled" && blockedByApproval(i.mixed_policy, siblings.map((x) => x.status))) throw new DomainError("Commande bloquée tant qu'une validation communication est en attente (règle de panier mixte).", "conflict");
-  if (to === "cancelled") await releaseItem(tx, s, { id: i.order_id, number: i.number }, itemId);
+  if (to === "cancelled") { await releaseItem(tx, s, { id: i.order_id, number: i.number }, itemId); await closeApproval(tx, s, itemId, comment); }
   await tx`update order_items set status = ${to} where id = ${itemId}`;
   await addHistory(tx, s, { orderId: i.order_id, itemId, from: i.status, to, comment });
   await audit(tx, s, "order.item_status", "order_item", itemId, { commande: i.number, de: i.status, vers: to });
@@ -140,6 +150,7 @@ export const cancelOwnOrder = (s: Session, number: string, reason: string) => wi
   if (!items.length || !items.every((i) => isCancellableByUser(i.status))) throw new DomainError("Cette commande est déjà en traitement. Contactez le support pour toute modification.", "conflict");
   for (const i of items) {
     await releaseItem(tx, s, o, i.id);
+    await closeApproval(tx, s, i.id, reason);
     await tx`update order_items set status = 'cancelled' where id = ${i.id}`;
     await addHistory(tx, s, { orderId: o.id, itemId: i.id, from: i.status, to: "cancelled", comment: reason });
   }
@@ -195,8 +206,10 @@ export const getOrder = (s: Session, number: string) => withUser(s, async (tx) =
 });
 export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
+/** Réglage « agences proposées » : sa région, sauf pour qui n'est rattaché à aucune région ou voit toutes les commandes. */
+const ownRegionOnly = async (tx: Tx, s: Session) => !!s.regionId && !s.permissions.has("orders.view_all") && (await getSetting(tx, s.orgId, "orders")).agencyScope === "region";
 export const checkoutOptions = (s: Session) => withUser(s, async (tx) => ({
-  agencies: await tx<{ id: string; name: string; region: string }[]>`select a.id, a.name, r.name region from agencies a join regions r on r.id = a.region_id where a.organization_id = ${s.orgId} and a.is_active order by r.name, a.name`,
+  agencies: await tx<{ id: string; name: string; region: string }[]>`select a.id, a.name, r.name region from agencies a join regions r on r.id = a.region_id where a.organization_id = ${s.orgId} and a.is_active ${(await ownRegionOnly(tx, s)) ? tx`and a.region_id = ${s.regionId}` : tx``} order by r.name, a.name`,
   costCenters: await tx<{ id: string; code: string; name: string; agencyId: string | null }[]>`select id, code, name, agency_id "agencyId" from cost_centers where organization_id = ${s.orgId} and is_active order by code`,
   addresses: await tx<{ id: string; label: string; kind: string; agencyId: string | null; line1: string; postalCode: string; city: string }[]>`select id, label, kind, agency_id "agencyId", line1, postal_code "postalCode", city from addresses where organization_id = ${s.orgId} and is_authorized order by label`,
 }));

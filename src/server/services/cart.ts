@@ -18,7 +18,7 @@ type Raw = Omit<CartLine, "unitCents" | "lineCents" | "error"> & { tiers: Tier[]
 export async function readCart(tx: Tx, userId: string, orgId: string): Promise<CartLine[]> {
   const rows = await tx<Raw[]>`
     select ci.id, v.id "variantId", p.id "productId", p.slug, p.ref, v.sku, p.name, v.label "variantLabel", ci.quantity, p.min_quantity "min", p.order_multiple multiple, p.supply_mode "supplyMode", p.is_kit "isKit",
-      p.lead_min_days "leadMin", p.lead_max_days "leadMax", coalesce(p.requires_approval, c.requires_approval) approval, ci.customization, ci.artwork_file_id "artworkFileId", f.original_name "fileName",
+      p.lead_min_days "leadMin", p.lead_max_days "leadMax", app.needs_approval(p.id) approval, ci.customization, ci.artwork_file_id "artworkFileId", f.original_name "fileName",
       v.price_delta_cents delta, (p.status = 'approved' and p.is_visible and v.is_active) published,
       (select i.storage_path from product_images i where i.product_id = p.id order by (i.color_name is distinct from v.color_name), i.position limit 1) image,
       (select coalesce(jsonb_agg(jsonb_build_object('minQty', t.min_qty, 'unitCents', t.unit_price_cents)), '[]') from price_tiers t where t.product_id = p.id) tiers,
@@ -60,7 +60,7 @@ export const getCart = (a: Actor) => withUser(a, async (tx) => {
 export const cartCount = (a: Actor) => withUser(a, async (tx) => (await tx<{ n: number }[]>`select count(*)::int n from cart_items`)[0]!.n);
 
 export const addToCart = (a: Actor, i: { variantId: string; quantity: number; customization?: Customization | null; artworkFileId?: string | null }) => withUser(a, async (tx) => {
-  const [p] = await tx<{ min: number; multiple: number; approval: boolean; name: string }[]>`select p.min_quantity "min", p.order_multiple multiple, p.name, coalesce(p.requires_approval, c.requires_approval) approval
+  const [p] = await tx<{ min: number; multiple: number; approval: boolean; name: string }[]>`select p.min_quantity "min", p.order_multiple multiple, p.name, app.needs_approval(p.id) approval
     from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id where v.id = ${i.variantId} and v.is_active and p.status = 'approved' and p.is_visible`;
   if (!p) throw new DomainError("Cet article n'est plus disponible.", "not_found");
   if (p.approval && !i.customization) throw new DomainError("Renseignez les informations de personnalisation avant d'ajouter cet article.");

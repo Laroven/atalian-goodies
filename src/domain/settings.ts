@@ -5,6 +5,7 @@ export const SETTINGS = {
   orders: z.object({
     mixedPolicy: z.enum(["split", "block"]).default("split"),
     reserveOn: z.enum(["order", "approval"]).default("order"),
+    agencyScope: z.enum(["region", "all"]).default("region"),
     vatBp: z.number().int().min(0).max(10000).default(2000),
     showTtc: z.boolean().default(true),
   }),

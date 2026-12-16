@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-export const ROLES = ["collaborateur", "regional", "communication", "admin.atalian", "admin.fanystyle", "logistique.fanystyle", "facturation.fanystyle"] as const;
+export const ROLES = ["collaborateur", "regional", "communication", "admin.atalian", "admin.fanystyle", "logistique.fanystyle", "facturation.fanystyle", "graphisme.fanystyle"] as const;
 export type Role = (typeof ROLES)[number];
 export const CLIENTS: Role[] = ["collaborateur", "regional", "communication", "admin.atalian"];
 export const state = (r: Role) => `.data/e2e/${r}.json`;

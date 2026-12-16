@@ -12,6 +12,8 @@ export function proxy(req: NextRequest) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Authentification requise" }, { status: 401 });
     return NextResponse.redirect(new URL("/connexion", req.url));
   }
+  // Sans session, aucun formulaire ne dépasse quelques kilo-octets : les envois volumineux sont refusés avant lecture.
+  if (!hasSession && Number(req.headers.get("content-length") ?? 0) > 65536) return new NextResponse(null, { status: 413 });
   const nonce = btoa(crypto.randomUUID());
   const csp = [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'",

@@ -13,7 +13,7 @@ const schema = z.object({
   SESSION_MAX_HOURS: z.coerce.number().min(1).max(72).default(12),
   SESSION_IDLE_MINUTES: z.coerce.number().min(5).max(720).default(60),
   TRUST_PROXY: z.stringbool().default(false),
-});
+}).refine(() => process.env.NODE_ENV !== "production" || !!process.env.APP_ENV, "APP_ENV doit être défini explicitement sur un serveur compilé : development, staging ou production");
 let cached: z.infer<typeof schema> | undefined;
 export const env = () => (cached ??= schema.parse(process.env));
 export const isProduction = () => env().APP_ENV === "production";

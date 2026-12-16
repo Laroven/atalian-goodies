@@ -29,12 +29,19 @@ test("le collaborateur dépose une nouvelle version", async ({ browser }) => {
   await p.getByRole("button", { name: "Déposer une nouvelle version" }).click(); await p.getByRole("dialog").getByLabel("Message à faire figurer").fill("Rejoignez-nous le 12 mars");
   await p.getByRole("button", { name: "Envoyer en validation" }).click(); await toast(p, /Nouvelle version envoyée/);
 });
+test("sans visuel l'accord est impossible ; le graphisme dépose le sien", async ({ browser }) => {
+  const c = await as(browser, "communication"); await c.goto("/admin/validations"); await c.getByRole("row", { name: new RegExp(number) }).getByRole("link").click();
+  await expect(c.getByRole("button", { name: "Approuver le visuel" })).toBeDisabled();
+  const p = await as(browser, "graphisme.fanystyle"); await p.goto("/admin/validations"); await p.getByRole("row", { name: new RegExp(number) }).getByRole("link").click();
+  await p.getByRole("button", { name: "Déposer le visuel" }).click(); await p.getByLabel("Fichier du visuel").setInputFiles("storage/demo/artworks/kakemono-forum-emploi.png");
+  await p.getByRole("button", { name: "Envoyer en validation" }).click(); await toast(p, /Version envoyée/);
+});
 test("la production est impossible avant l'accord, puis la communication approuve", async ({ browser }) => {
   const a = await as(browser, "admin.fanystyle"); await a.goto(`/admin/commandes/${number}`);
   const options = await a.getByLabel(/Nouveau statut de Kakémono/).locator("option").allInnerTexts().catch(() => []);
   expect(options.join()).not.toMatch(/production|Validée/i);
   const p = await as(browser, "communication"); await p.goto("/admin/validations"); await p.getByRole("row", { name: new RegExp(number) }).getByRole("link").click();
-  await expect(p.getByText("Version 2", { exact: false }).first()).toBeVisible(); await p.getByRole("button", { name: "Approuver le visuel" }).click(); await toast(p, /Décision enregistrée/);
+  await expect(p.getByText("Version 3", { exact: false }).first()).toBeVisible(); await p.getByRole("button", { name: "Approuver le visuel" }).click(); await toast(p, /Décision enregistrée/);
 });
 test("Fanystyle prépare, expédie partiellement puis livre", async ({ browser }) => {
   test.slow();

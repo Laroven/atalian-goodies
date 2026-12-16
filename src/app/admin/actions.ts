@@ -9,7 +9,7 @@ import { SETTINGS, type SettingKey } from "@/domain/settings";
 import { action } from "@/server/action";
 import type { Session } from "@/server/auth/accounts";
 import { withUser } from "@/server/db";
-import { decide, decisionSchema } from "@/server/services/approvals";
+import { decide, decisionSchema, prepareArtwork } from "@/server/services/approvals";
 import { attachInvoice, batchSchema, createBatches, invoiceSchema, setBatchStatus } from "@/server/services/billing";
 import { deleteEntity, saveEntity } from "@/server/services/entities";
 import { saveUpload } from "@/server/services/files";
@@ -71,7 +71,9 @@ export const gapAction = action("searches.view", z.object({ id, status: z.enum([
 
 /* Organisation et plateforme */
 export const userAction = action(["users.manage", "users.manage_region"], userSchema, (s, i) => saveUser(s, i));
-export const userStateAction = action(["users.manage", "users.manage_region"], z.object({ id, to: z.enum(["disable", "enable", "reinvite"]) }), (s, i) => setUserState(s, i.id, i.to));
+/** Visuel composé ou corrigé par le graphisme : nouvelle version, soumise à la communication. */
+export const artworkAction = action("artwork.prepare", z.object({ itemId: id, file, note }), async (s, i) => prepareArtwork(s, i.itemId, await saveUpload(s, i.file, "artwork"), i.note));
+export const userStateAction = action(["users.manage", "users.manage_region"], z.object({ id, to: z.enum(["disable", "enable", "reinvite", "reset_mfa"]) }), (s, i) => setUserState(s, i.id, i.to));
 export const roleAction = action("roles.manage", z.object({ roleId: id, permissions: z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])) }), (s, i) => setRolePermissions(s, i.roleId, i.permissions));
 /* Le droit exact dépend du référentiel : il est contrôlé dans le service, puis par la RLS. */
 export const entityAction = action(null, z.looseObject({ entity: z.string(), id: id.nullable() }), (s, { entity, id: row, ...values }) => saveEntity(s, entity, row, values));
