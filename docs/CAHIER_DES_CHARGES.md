@@ -20,7 +20,7 @@ Offrir aux équipes ATALIAN un point unique pour commander des goodies, des kits
 | Supports de communication | Personnalisation, dépôt de fichier, validation par version | En place |
 | Commande | Panier, rattachements, adresse, suivi, annulation, nouvelle commande | En place, sans paiement en ligne |
 | Besoins non couverts | Demande de produit, recherches sans résultat | En place |
-| Back-office | 25 modules filtrés selon les droits | En place |
+| Back-office | Modules affichés selon les droits de chacun | En place |
 | Stock et réapprovisionnement | Réservations, mouvements, seuils, réceptions | En place |
 | Livraison | Expéditions partielles, bon de livraison, suivi saisi à la main | En place ; transporteur non connecté |
 | Facturation | Regroupements, export, rattachement de la facture officielle | En place ; logiciel de gestion non connecté |

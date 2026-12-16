@@ -47,8 +47,11 @@ Un utilisateur a un rôle ; un rôle réunit des droits. Les droits sont modifia
 | Administrateur ATALIAN, équipes Fanystyle | Toutes celles d'ATALIAN |
 
 ## Garde-fous
-- La validation des supports revient au service communication. L'administrateur Fanystyle la suit sans pouvoir décider.
+- **Celui qui fabrique ne valide pas.** Le droit de valider les supports ne peut être donné à aucun rôle Fanystyle. Les comptes qui le détiennent sont créés et modifiés par l'administrateur ATALIAN ; Fanystyle peut seulement les désactiver en urgence.
+- Personne ne modifie les droits de son propre rôle.
+- Ces règles sont vérifiées par l'application et par la base.
 - Personne ne modifie l'état de son propre compte, ni n'attribue un rôle supérieur à ses droits.
 - L'administrateur ATALIAN ne voit ni ne gère les comptes Fanystyle.
 - Désactiver un compte ou changer son rôle ferme aussitôt ses sessions.
-- Les rôles administrateurs exigent la double authentification en production.
+- Les administrateurs et les valideurs doivent utiliser la double authentification en production.
+- Changer l'adresse d'un compte annule ses anciens liens, ferme ses sessions et prévient l'ancienne adresse.

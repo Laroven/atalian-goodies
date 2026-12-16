@@ -11,7 +11,7 @@ Tapez un mot dans la recherche, même approximatif, ou parcourez les catégories
 3. Vérifiez l'adresse et le mode de livraison, puis confirmez. Aucun paiement n'est demandé.
 
 ## Commander un kakémono
-Indiquez le titre, le message à faire figurer et joignez votre fichier si vous en avez un (PDF, PNG, JPG ou WebP, 20 Mo maximum). Le service communication valide le visuel avant impression. S'il demande une modification, ouvrez la commande et choisissez **Déposer une nouvelle version**.
+Indiquez le titre, le message à faire figurer et joignez votre fichier si vous en avez un (PDF, PNG, JPG ou WebP, 20 Mo maximum). Sans fichier, Fanystyle compose le visuel à partir de vos indications. Le service communication valide le visuel avant impression. S'il demande une modification, ouvrez la commande et choisissez **Déposer une nouvelle version**.
 
 ## Suivre une commande
 **Mon compte → Mes commandes** montre l'avancement, les livraisons et l'historique. Vous pouvez annuler tant que la préparation n'a pas commencé, ou **Commander à nouveau** les mêmes articles.

@@ -16,7 +16,7 @@
 1. Recette de la démonstration par Fanystyle, puis ATALIAN.
 2. Réponses au registre des hypothèses.
 3. Choix de l'hébergement, de l'e-mail et du mode de connexion.
-4. Commande de création du premier administrateur, stockage distant, transport e-mail.
+4. Stockage distant et transport e-mail.
 5. Chargement du catalogue réel et des justificatifs RSE.
 6. Antivirus, supervision, sauvegardes, revue de sécurité externe.
 7. Pilote, puis ouverture progressive.

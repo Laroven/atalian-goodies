@@ -9,7 +9,7 @@
 | Statut de commande déduit | Pas d'incohérence entre lignes et commande | Non |
 | Générateur Excel interne | Évite une dépendance | Oui |
 | Regroupements numérotés `REG-` | Ne pas les confondre avec une facture | Oui |
-| Décision sur les visuels réservée à la communication | Séparation des responsabilités | Réglable par rôle |
+| Décision sur les visuels réservée à la communication | Séparation des responsabilités, vérifiée en base | Non souhaité |
 
 ## Hypothèses à valider
 | Sujet | Valeur retenue | Qui décide |
@@ -18,6 +18,7 @@
 | Logo | Version sans « Global Services » | ATALIAN |
 | Supports à valider | Kakémonos uniquement | ATALIAN |
 | Panier mixte | Les autres articles partent sans attendre | ATALIAN et Fanystyle |
+| Agences proposées à la commande | Celles de la région du demandeur | ATALIAN |
 | Réservation du stock | Dès la commande | Fanystyle |
 | Facturation | Par région, mensuelle, à l'expédition | ATALIAN et Fanystyle |
 | TVA | 20 % | Comptabilité |

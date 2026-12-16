@@ -45,7 +45,8 @@ export default async function Home() {
 
       <div className="wrap mt-14 grid gap-x-10 gap-y-12 xl:grid-cols-[1fr_17.5rem]">
         <div className="min-w-0 space-y-12">
-          <section><SectionTitle title={sec!.featured!} href="/catalogue?selection=incontournables" /><div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">{top.map((p) => <ProductCard key={p.id} p={p} compact />)}</div></section>
+          {!top.length && !often.length && <div className="rounded-xl border border-dashed border-input p-8 text-center"><p className="font-semibold">Le catalogue se prépare</p><p className="mt-1 text-sm text-grey">Les premiers articles apparaîtront ici dès leur publication.</p></div>}
+          {top.length > 0 && <section><SectionTitle title={sec!.featured!} href="/catalogue?selection=incontournables" /><div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">{top.map((p) => <ProductCard key={p.id} p={p} compact />)}</div></section>}
           {often.length > 0 && <section><SectionTitle title={sec!.frequent!} href="/catalogue" /><div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">{often.map((p) => <ProductCard key={p.id} p={p} compact />)}</div></section>}
         </div>
         <aside className="flex flex-col">
@@ -65,7 +66,7 @@ export default async function Home() {
         <div className="wrap grid items-center gap-8 py-10 lg:grid-cols-[1.15fr_1fr] lg:gap-14 lg:py-0">
           <div className="lg:py-14">
             <h2 className="max-w-lg text-[1.65rem] leading-tight font-bold sm:text-3xl">{rse!.title}</h2><p className="mt-3 max-w-xl text-[1.0313rem] text-grey">{rse!.text}</p>
-            <p className="mt-6 text-sm font-semibold">Parcourir par critère</p>
+            {criteria.length > 0 && <p className="mt-6 text-sm font-semibold">Parcourir par critère</p>}
             <ul className="mt-2.5 flex flex-wrap gap-2">{criteria.map((c) => <li key={c.code}><Link href={`/catalogue?critere=${c.code}`} title={c.description ?? undefined} className="inline-flex h-10 items-center rounded-lg border border-leaf-deep/30 bg-white px-3.5 text-sm font-medium text-leaf-deep hover:border-leaf-deep">{c.label}</Link></li>)}</ul>
           </div>
           <img src={mediaUrl(rse!.image, 960)} alt="" width={960} height={540} loading="lazy" className="h-full max-h-96 w-full rounded-xl object-cover lg:rounded-none" />

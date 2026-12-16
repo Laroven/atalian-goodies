@@ -4,15 +4,16 @@
 ## Préparer un environnement
 1. Créer une base PostgreSQL 17 en région UE et une base séparée par environnement.
 2. Renseigner les variables de `.env.example` dans le gestionnaire de secrets de l'hébergeur. `APP_ENV` vaut `staging` ou `production`.
-3. Depuis un poste d'administration : `DATABASE_URL_ADMIN=… node scripts/db.ts migrate`. Cette URL ne va jamais sur le serveur applicatif.
-4. `npm ci`, `npm run check`, `npm run build`, `npm run start`.
+3. Depuis un poste d'administration, avec `APP_URL` et les trois URL de base dans l'environnement : `node scripts/install.ts "adresse" "Prénom Nom"`. La commande crée les tables, les rôles et le premier administrateur Fanystyle, sans donnée de démonstration, puis affiche son lien d'activation (24 h, usage unique). L'URL d'administration ne va jamais sur le serveur applicatif.
+4. Programmer chaque jour `node scripts/maintenance.ts` (sessions, liens et compteurs expirés).
+5. `npm ci`, `npm run check`, `npm run build`, `npm run start`.
 
 ## Points à traiter avant la première mise en ligne
-- [ ] Commande de création du premier administrateur (aucun compte de démonstration n'est créé en production)
+- [x] Création du premier administrateur sans compte de démonstration (essayée sur une base vide)
 - [ ] Adaptateur de stockage persistant : un hébergement sans disque perd les fichiers locaux
 - [ ] Transport e-mail : sans lui, invitations et réinitialisations ne partent pas
-- [ ] `scripts/db.ts` démarre une instance locale : prévoir une commande de migration sans démarrage
-- [ ] Référentiel sans démonstration, textes juridiques, catalogue réel
+- [x] Migration d'une base distante : `node scripts/install.ts` sans argument
+- [ ] Textes juridiques, catalogue réel
 - [ ] Antivirus, supervision, sauvegardes
 - [ ] Revue de sécurité indépendante
 

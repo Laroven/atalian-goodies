@@ -6,7 +6,7 @@ Le nombre de visuels à valider figure dans le menu **Validations**.
 1. Ouvrez la demande et le fichier joint.
 2. **Approuver**, **Demander une modification** ou **Refuser**. Un commentaire précis évite un aller-retour.
 
-Votre accord porte sur la version affichée. Si le visuel change, il vous est soumis de nouveau. Vous pouvez aussi modifier les textes et visuels du site dans **Contenus du site**.
+Tant que le visuel n'est pas joint, la demande affiche **Visuel à composer** et ne peut pas être approuvée : vous serez prévenu à son dépôt. Votre accord porte sur la version affichée. Si le visuel change, il vous est soumis de nouveau. Vous pouvez aussi modifier les textes et visuels du site dans **Contenus du site**.
 
 ## Responsable régional
 **Tableau de bord**, **Commandes** et **Statistiques** se limitent à votre région. Les exports CSV et Excel reprennent les filtres appliqués.
@@ -15,6 +15,8 @@ Votre accord porte sur la version affichée. Si le visuel change, il vous est so
 | Tâche | Où |
 |---|---|
 | Inviter, modifier ou désactiver une personne | Utilisateurs |
+| Gérer les comptes du service communication (réservé à ATALIAN) | Utilisateurs |
+| Réinitialiser la double authentification après la perte d'un téléphone | Utilisateurs |
 | Ajouter une région, une agence, un centre de coût, une adresse | Organisation |
 | Vérifier les dossiers RSE avant publication | Produits |
 | Suivre les dépenses | Statistiques |

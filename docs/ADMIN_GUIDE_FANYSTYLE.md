@@ -5,6 +5,9 @@ Le **Tableau de bord** liste ce qui attend une action : commandes à prendre en 
 ## Traiter une commande
 Ouvrir la commande, faire avancer chaque ligne avec **Faire avancer…**, puis **Expédier** les lignes prêtes. Une ligne soumise à validation ne peut pas passer en production avant l'accord. Une annulation exige un motif.
 
+## Composer un visuel
+Quand une demande arrive sans fichier, elle porte la mention **Visuel à composer** dans Validations. Ouvrez-la, puis **Déposer le visuel**. Le service communication est prévenu et décide. La production reste bloquée jusqu'à son accord.
+
 ## Gérer le catalogue
 1. **Produits → Nouveau produit** : nom, référence, catégorie, variantes, paliers, délais. Le produit est créé en brouillon.
 2. **Images et documents** : images par couleur, fiche technique, justificatif RSE, BAT. Choisir si le document est partagé avec ATALIAN.
