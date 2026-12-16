@@ -9,3 +9,7 @@ next-env.d.ts
 test-results/
 playwright-report/
 coverage/
+
+# Cache de rendu 3D
+scripts/visuels-3d/__pycache__/
+scripts/visuels-3d/cache/
