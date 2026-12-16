@@ -14,7 +14,7 @@ export default async function Page() {
     <div className="wrap pt-6">
       <Crumbs items={[["Accueil", "/"], ["Panier"]]} /><PageHeader title="Panier" intro={c.lines.length ? plural(c.lines.length, "article") : undefined} />
       {!c.lines.length ? <Empty icon={ShoppingCart} title="Votre panier est vide" action={<><Link href="/catalogue" className={buttonVariants()}>Parcourir le catalogue</Link><Link href="/commandes" className={buttonVariants({ variant: "outline" })}>Recommander</Link></>}>Ajoutez des articles ou repartez d&apos;une commande passée.</Empty> : (
-        <div className="grid items-start gap-8 lg:grid-cols-[1fr_22rem] lg:gap-12">
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
           <div>
             {approvals > 0 && <Notice tone="warn" className="mb-2">{!mixed ? "Votre commande partira en production après validation du service communication." : c.mixedPolicy === "split" ? "Les articles soumis à validation attendront l'accord du service communication. Les autres sont traités sans attendre." : "Toute la commande attendra l'accord du service communication."}</Notice>}
             <ul className="divide-y divide-line border-b border-line">{c.lines.map((l) => <CartRow key={l.id} l={l} />)}</ul>

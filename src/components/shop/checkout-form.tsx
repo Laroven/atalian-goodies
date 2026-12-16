@@ -31,7 +31,7 @@ export function CheckoutForm(p: Props) {
   const err = (k: keyof Form) => errors[k]?.message, inp = (k: keyof Form) => ({ id: k, className: "field", "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-error` : undefined, ...register(k) });
   const regions = [...new Set(p.agencies.map((a) => a.region))];
   return (
-    <form noValidate onSubmit={handleSubmit((v) => run({ ...v, idempotencyKey: key, expectedTotalCents: totals.total }))} className="grid items-start gap-8 lg:grid-cols-[1fr_23rem] lg:gap-12">
+    <form noValidate onSubmit={handleSubmit((v) => run({ ...v, idempotencyKey: key, expectedTotalCents: totals.total }))} className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-12">
       <div className="space-y-10">
         <fieldset><legend className="mb-4 font-heading text-xl font-bold">Rattachement</legend><div className="grid gap-5 sm:grid-cols-2">
           <Field label="Agence" name="agencyId" error={err("agencyId")}><select {...inp("agencyId")} onChange={(e) => { void register("agencyId").onChange(e); setValue("addressId", addressFor(e.target.value), { shouldValidate: true }); setValue("costCenterId", p.costCenters.find((c) => c.agencyId === e.target.value)?.id ?? ""); }}><option value="">Choisir une agence</option>{regions.map((r) => <optgroup key={r} label={r}>{p.agencies.filter((a) => a.region === r).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>)}</select></Field>

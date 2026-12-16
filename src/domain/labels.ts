@@ -91,3 +91,10 @@ export const EVENTS: Record<string, string> = {
   "request.created": "Nouvelle demande produit",
   "request.updated": "Suivi de demande produit",
 };
+export const APPROVAL_STATUS: Record<string, { label: string; tone: string }> = {
+  pending: { label: "À valider", tone: "warn" },
+  changes_requested: { label: "Modification demandée", tone: "info" },
+  approved: { label: "Validé", tone: "ok" },
+  rejected: { label: "Refusé", tone: "bad" },
+};
+export const DOCUMENT_KIND: Record<string, string> = { technical: "Fiche technique", rse_evidence: "Justificatif RSE", bat: "BAT validé", certificate: "Certificat" };

@@ -32,7 +32,7 @@ export const createBatches = (s: Session, i: z.output<typeof batchSchema>) => wi
   const groups = grouped(await billable(tx, s.orgId, i, true));
   if (!groups.length) throw new DomainError("Aucune commande à facturer sur cette période.");
   for (const g of groups) {
-    const [b] = await tx<{ id: string; number: string }[]>`insert into billing_batches (organization_id, number, scope, scope_label, period_start, period_end, net_cents, vat_cents, total_cents, created_by) values (${s.orgId}, app.next_number(${s.orgId}, 'FAC'), ${i.scope}, ${g.label}, ${i.from}, ${i.to}, ${g.net}, ${g.vat}, ${g.total}, ${s.userId}) returning id, number`;
+    const [b] = await tx<{ id: string; number: string }[]>`insert into billing_batches (organization_id, number, scope, scope_label, period_start, period_end, net_cents, vat_cents, total_cents, created_by) values (${s.orgId}, app.next_number(${s.orgId}, 'REG'), ${i.scope}, ${g.label}, ${i.from}, ${i.to}, ${g.net}, ${g.vat}, ${g.total}, ${s.userId}) returning id, number`;
     for (const o of g.orders) await tx`insert into billing_batch_orders values (${b!.id}, ${o.id}, ${o.net}, ${o.vat}, ${o.total})`;
     await tx`update orders set billing_status = 'in_batch' where id = any(${g.orders.map((o) => o.id)}::uuid[])`;
     await audit(tx, s, "billing.batch_created", "billing_batch", b!.id, { numero: b!.number, commandes: g.orders.length, total_ht: g.net });

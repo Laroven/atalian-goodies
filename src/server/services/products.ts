@@ -54,7 +54,11 @@ export const saveProduct = (s: Session, i: z.output<typeof productSchema>) => wi
 export const rseSchema = z.object({
   productId: z.uuid(), materials: z.string().trim().min(2, "Indiquez les matières principales.").max(300), recycled: z.union([z.literal("").transform(() => null), int(0).pipe(z.number().max(100))]), recycledNote: z.string().trim().max(500), origin: z.string().trim().max(120), packaging: z.string().trim().max(300), durability: z.string().trim().max(300), note: z.string().trim().max(500), criteria: z.array(z.uuid()),
 }).refine((r) => r.recycled === null || r.recycledNote.length > 4, { path: ["recycledNote"], message: "Un pourcentage recyclé doit être justifié." });
-export const saveRse = (s: Session, i: z.output<typeof rseSchema>) => withUser(s, async (tx) => {
+export const saveRse = async (s: Session, i: z.output<typeof rseSchema>) => {
+  await writeRse(s, i);
+  await withService((tx) => audit(tx, s, "product.rse_updated", "product", i.productId, { part_recyclee: i.recycled, criteres: i.criteria.length }));
+};
+const writeRse = (s: Session, i: z.output<typeof rseSchema>) => withUser(s, async (tx) => {
   // Toute modification du dossier remet la vérification à zéro : le produit repasse en attente s'il était validé.
   await tx`update products set status = 'pending_review' where id = ${i.productId} and status = 'approved'`;
   await tx`insert into product_sustainability (product_id, main_materials, recycled_percent, recycled_justification, origin_country, packaging, durability, review_note) values (${i.productId}, ${i.materials}, ${i.recycled}, ${i.recycledNote || null}, ${i.origin || null}, ${i.packaging || null}, ${i.durability || null}, ${i.note || null})
@@ -187,3 +191,25 @@ export const getAdminProduct = (s: Session, id: string) => withUser(s, async (tx
 });
 export type AdminProductDetail = NonNullable<Awaited<ReturnType<typeof getAdminProduct>>>;
 export const variantOptions = (s: Session) => withUser(s, (tx) => tx<{ id: string; label: string }[]>`select v.id, p.name || ' — ' || v.label || ' (' || v.sku || ')' label from product_variants v join products p on p.id = v.product_id where p.organization_id = ${s.orgId} and v.is_active and not p.is_kit and p.status <> 'archived' order by 2`);
+
+/* — Vues transverses : variantes et tarifs — */
+export const listVariants = (s: Session) => withUser(s, (tx) => tx<{ id: string; productId: string; product: string; ref: string; sku: string; label: string; color: string | null; hex: string | null; size: string | null; delta: number; active: boolean; available: number; isKit: boolean }[]>`select v.id, p.id "productId", p.name product, p.ref, v.sku, v.label, v.color_name color, v.color_hex hex, v.size_label size, v.price_delta_cents delta, v.is_active active, app.variant_available(v.id) available, p.is_kit "isKit" from product_variants v join products p on p.id = v.product_id where p.organization_id = ${s.orgId} and p.status <> 'archived' order by p.ref, v.position limit 5000`);
+export const variantSchema = z.object({ id: z.uuid(), label: z.string().trim().min(1, "Libellé attendu.").max(80), sku: z.string().trim().min(2, "SKU attendu.").max(60), delta: z.string().transform((v, c) => { const neg = v.trim().startsWith("-"), n = parseEuros(v.replace("-", "")); if (n === null) c.addIssue({ code: "custom", message: "Montant invalide (ex. 1,50 ou -0,50)." }); return (n ?? 0) * (neg ? -1 : 1); }), active: z.boolean() });
+export const saveVariant = async (s: Session, i: z.output<typeof variantSchema>) => {
+  await withUser(s, async (tx) => { if (!(await tx`update product_variants set label = ${i.label}, sku = ${i.sku}, price_delta_cents = ${i.delta}, is_active = ${i.active} where id = ${i.id} returning 1`).length) throw new DomainError("Variante introuvable.", "not_found"); });
+  await withService((tx) => audit(tx, s, "variant.updated", "product_variant", i.id, { sku: i.sku, ecart: i.delta, active: i.active }));
+};
+export type PriceRow = { id: string; ref: string; name: string; category: string; status: string; tiers: { minQty: number; unitCents: number }[]; cost: number | null; supplier: string | null };
+/** Coût d'achat et fournisseur sont nuls pour toute personne sans droit « catalog.costs » : la RLS masque la ligne. */
+export const listPrices = (s: Session) => withUser(s, (tx) => tx<PriceRow[]>`select p.id, p.ref, p.name, c.name category, p.status, (select coalesce(jsonb_agg(jsonb_build_object('minQty', t.min_qty, 'unitCents', t.unit_price_cents) order by t.min_qty), '[]') from price_tiers t where t.product_id = p.id) tiers, k.purchase_price_cents cost, f.name supplier from products p join categories c on c.id = p.category_id left join product_costs k on k.product_id = p.id left join suppliers f on f.id = k.supplier_id where p.organization_id = ${s.orgId} and p.status <> 'archived' order by p.ref limit 2000`);
+export const tiersSchema = z.object({ productId: z.uuid(), tiers: z.array(z.object({ minQty: int(1), unitCents: money })).min(1, "Ajoutez au moins un palier.").refine((t) => new Set(t.map((x) => x.minQty)).size === t.length, "Deux paliers ont la même quantité.") });
+export const saveTiers = async (s: Session, i: z.output<typeof tiersSchema>) => {
+  const before = await withUser(s, async (tx) => {
+    if (!(await tx`select 1 from products where id = ${i.productId} and organization_id = ${s.orgId}`).length) throw new DomainError("Produit introuvable.", "not_found");
+    const old = await tx`select min_qty, unit_price_cents from price_tiers where product_id = ${i.productId} order by min_qty`;
+    await tx`delete from price_tiers where product_id = ${i.productId}`;
+    for (const t of i.tiers) await tx`insert into price_tiers (product_id, min_qty, unit_price_cents) values (${i.productId}, ${t.minQty}, ${t.unitCents})`;
+    return old.map((o) => [o.min_qty, o.unit_price_cents]);
+  });
+  await withService((tx) => audit(tx, s, "price.updated", "product", i.productId, { avant: before, apres: i.tiers.map((t) => [t.minQty, t.unitCents]) }));
+};

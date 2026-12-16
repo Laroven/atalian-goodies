@@ -33,7 +33,7 @@ export function action<S extends z.ZodType, R>(permission: Permission | Permissi
       const parsed = schema.safeParse(input);
       if (!parsed.success) {
         const fields = Object.fromEntries(parsed.error.issues.map((i) => [i.path.join("."), i.message]));
-        return { ok: false, error: parsed.error.issues[0]?.message ?? "Saisie invalide.", fields };
+        return { ok: false, error: Object.keys(fields).length > 1 ? `${Object.keys(fields).length} champs sont à corriger.` : (parsed.error.issues[0]?.message ?? "Saisie invalide."), fields };
       }
       return { ok: true, data: await run(session, parsed.data) };
     } catch (e) {
