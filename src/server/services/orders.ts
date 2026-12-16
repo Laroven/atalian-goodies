@@ -2,8 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { DomainError } from "@/domain/errors";
 import { STOCKED } from "@/domain/labels";
-import { blockedByApproval, canTransition, deriveOrderStatus, isCancellableByUser, STATUS, type ItemStatus } from "@/domain/order-state";
-import { orderTotals, shippingFee } from "@/domain/pricing";
+import { blockedByApproval, BULK_STEPS, canTransition, deriveOrderStatus, isCancellableByUser, isClosed, previousStatus, STATUS, type ItemStatus } from "@/domain/order-state";
+import { amountDue, orderTotals, shippingFee } from "@/domain/pricing";
 import { sha256 } from "../auth/crypto";
 import type { Session } from "../auth/accounts";
 import { withService, withUser, type Tx } from "../db";
@@ -51,7 +51,8 @@ export async function refreshOrder(tx: Tx, w: { userId: string }, orderId: strin
   if (next === o!.status) return next;
   const closed = next === "cancelled" || next === "rejected";
   await tx`update orders set status = ${next}, billing_status = case when ${closed} and billing_status = 'to_bill' then 'not_billable' else billing_status end where id = ${orderId}`;
-  if (!["pending_approval", "changes_requested", "rejected", "partially_shipped", "shipped"].includes(next)) // ces étapes ont leur propre notification
+  // « Reçue » et « Validée » ne sont pas des nouvelles : la première suit l'envoi, la seconde a déjà son message d'accord.
+  if (!["received", "validated", "pending_approval", "changes_requested", "rejected", "partially_shipped", "shipped"].includes(next)) // ces étapes ont leur propre notification
     await notify(tx, { orgId: o!.organization_id, event: "order.status", key: `${orderId}:${next}`, title: `Commande ${o!.number} — ${STATUS[next].label}`, body: "Le suivi de votre commande a été mis à jour.", link: `/commandes/${o!.number}`, userIds: [o!.user_id], exceptUserId: w.userId });
   return next;
 }
@@ -129,18 +130,32 @@ const lockItem = async (tx: Tx, orgId: string, itemId: string) => {
   if (!i) throw new DomainError("Ligne de commande introuvable.", "not_found");
   return i;
 };
-/** Avancement manuel d'une ligne par Fanystyle. */
-export const setItemStatus = (s: Session, itemId: string, to: ItemStatus, comment: string) => withService(async (tx) => {
+/** Avance (ou corrige) une ligne, sans recalculer la commande : c'est à l'appelant de le faire une fois toutes les lignes traitées. */
+async function moveItem(tx: Tx, s: Session, itemId: string, to: ItemStatus, comment: string) {
   const i = await lockItem(tx, s.orgId, itemId);
-  if (!canTransition(i.status, to)) throw new DomainError(`Passage de « ${STATUS[i.status].label} » à « ${STATUS[to].label} » impossible.`, "conflict");
+  const back = previousStatus(i.status, i.requires_approval) === to;
+  if (!back && !canTransition(i.status, to)) throw new DomainError(`Passage de « ${STATUS[i.status].label} » à « ${STATUS[to].label} » impossible.`, "conflict");
   if (to === "cancelled" && !comment) throw new DomainError("Indiquez le motif d'annulation.");
+  if (back && comment.length < 3) throw new DomainError("Indiquez pourquoi la ligne revient à l'étape précédente.");
   const siblings = await tx<{ status: ItemStatus }[]>`select status from order_items where order_id = ${i.order_id}`;
   if (to !== "cancelled" && blockedByApproval(i.mixed_policy, siblings.map((x) => x.status))) throw new DomainError("Commande bloquée tant qu'une validation communication est en attente (règle de panier mixte).", "conflict");
   if (to === "cancelled") { await releaseItem(tx, s, { id: i.order_id, number: i.number }, itemId); await closeApproval(tx, s, itemId, comment); }
   await tx`update order_items set status = ${to} where id = ${itemId}`;
   await addHistory(tx, s, { orderId: i.order_id, itemId, from: i.status, to, comment });
-  await audit(tx, s, "order.item_status", "order_item", itemId, { commande: i.number, de: i.status, vers: to });
-  return refreshOrder(tx, s, i.order_id);
+  await audit(tx, s, "order.item_status", "order_item", itemId, { commande: i.number, de: i.status, vers: to, ...(back ? { retour: true } : {}) });
+  return i.order_id;
+}
+/** Avancement manuel d'une ligne par Fanystyle. */
+export const setItemStatus = (s: Session, itemId: string, to: ItemStatus, comment: string) => withService(async (tx) => refreshOrder(tx, s, await moveItem(tx, s, itemId, to, comment)));
+/** Même étape pour toutes les lignes qui peuvent la franchir : tout passe, ou rien. */
+export const advanceOrder = (s: Session, number: string, to: ItemStatus) => withService(async (tx) => {
+  const step = BULK_STEPS.find((x) => x.to === to);
+  if (!step) throw new DomainError("Étape invalide.");
+  const rows = await tx<{ id: string; order_id: string }[]>`select i.id, i.order_id from order_items i join orders o on o.id = i.order_id where o.number = ${number} and o.organization_id = ${s.orgId} and i.status = any(${step.from}::text[]) order by i.position`;
+  if (!rows.length) throw new DomainError("Aucun article ne peut passer à cette étape. Actualisez la page.", "conflict");
+  for (const r of rows) await moveItem(tx, s, r.id, to, "");
+  await refreshOrder(tx, s, rows[0]!.order_id);
+  return { moved: rows.length };
 });
 /** Annulation par le demandeur, tant qu'aucune ligne n'est engagée. */
 export const cancelOwnOrder = (s: Session, number: string, reason: string) => withService(async (tx) => {
@@ -159,22 +174,35 @@ export const cancelOwnOrder = (s: Session, number: string, reason: string) => wi
 });
 
 /* — Lecture (RLS : chacun ne voit que son périmètre) — */
-export type OrderRow = { id: string; number: string; status: ItemStatus; placedAt: Date; requester: string; region: string | null; agency: string | null; netCents: number; totalCents: number; items: number; units: number; billingStatus: string; firstImage: string | null; summary: string };
+/** Moment à partir duquel une commande devient facturable (réglage du back-office). */
+export const isBillable = (tx: Tx, from: string) => tx`(o.billing_status = 'to_bill' ${from === "placed" ? tx`and o.status not in ('cancelled','rejected','pending_approval','changes_requested')` : from === "shipped" ? tx`and o.status in ('shipped','delivered')` : tx`and o.status = 'delivered'`})`;
+/** À l'affichage, « À facturer » n'apparaît que lorsque la facturation est réellement possible. */
+const billableFrom = async (tx: Tx, s: Session) => (await getSetting(tx, s.orgId, "billing")).billableFrom;
+const billingLabel = (tx: Tx, from: string) => tx`case when o.billing_status = 'to_bill' and not ${isBillable(tx, from)} then 'not_yet' else o.billing_status end`;
+/**
+ * Files de travail : elles se lisent sur les lignes, pas sur le statut global. Une commande mixte peut attendre
+ * une validation et contenir en même temps des articles à préparer ou à expédier.
+ */
+export const QUEUES = { "a-prendre-en-charge": "À prendre en charge", "a-expedier": "À expédier" } as const;
+export type Queue = keyof typeof QUEUES;
+export const inQueue = (tx: Tx, q: Queue) => tx`(exists (select 1 from order_items w where w.order_id = o.id and w.status in ${q === "a-expedier" ? tx`('ready','partially_shipped')` : tx`('received','validated')`})
+  and not (o.mixed_policy = 'block' and exists (select 1 from order_items w where w.order_id = o.id and w.status in ('pending_approval','changes_requested'))))`;
+export type OrderRow = { id: string; number: string; status: ItemStatus; placedAt: Date; requester: string; region: string | null; agency: string | null; netCents: number; totalCents: number; placedCents: number; refused: number; items: number; units: number; billingStatus: string; firstImage: string | null; summary: string };
 export type OrderFilters = { q?: string; status?: string; regionId?: string; agencyId?: string; from?: string; to?: string; mine?: boolean; page?: number; limit?: number };
 export const listOrders = (s: Session, f: OrderFilters) => withUser(s, async (tx) => {
-  const limit = f.limit ?? 20, page = Math.max(1, f.page ?? 1);
-  const rows = await tx<(OrderRow & { total: number })[]>`
-    select o.id, o.number, o.status, o.placed_at "placedAt", o.requester_name requester, r.name region, a.name agency, (o.subtotal_cents - o.discount_cents + o.shipping_cents) "netCents", o.total_cents "totalCents", o.billing_status "billingStatus",
-      x.items, x.units, x."firstImage", x.summary, count(*) over()::int total
+  const limit = f.limit ?? 20, page = Math.max(1, f.page ?? 1), from = await billableFrom(tx, s);
+  const rows = await tx<(OrderRow & { total: number; active: number | null; discount: number; shipping: number; vatBp: number })[]>`
+    select o.id, o.number, o.status, o.placed_at "placedAt", o.requester_name requester, r.name region, a.name agency, (o.subtotal_cents - o.discount_cents + o.shipping_cents) "placedCents", o.discount_cents discount, o.shipping_cents shipping, o.vat_bp "vatBp", ${billingLabel(tx, from)} "billingStatus",
+      x.active, x.refused, x.items, x.units, x."firstImage", x.summary, count(*) over()::int total
     from orders o left join regions r on r.id = o.region_id left join agencies a on a.id = o.agency_id
-    cross join lateral (select count(*)::int items, sum(quantity)::int units, (array_agg(image_path order by position))[1] "firstImage", string_agg(name, ', ' order by position) summary from order_items i where i.order_id = o.id) x
+    cross join lateral (select sum(line_cents) filter (where status not in ('cancelled','rejected'))::int active, count(*) filter (where status = 'rejected')::int refused, count(*)::int items, sum(quantity)::int units, (array_agg(image_path order by position))[1] "firstImage", string_agg(name, ', ' order by position) summary from order_items i where i.order_id = o.id) x
     where true ${f.mine ? tx`and o.user_id = ${s.userId}` : tx``}
       ${f.q ? tx`and (o.number ilike ${"%" + f.q + "%"} or o.requester_name ilike ${"%" + f.q + "%"} or o.internal_ref ilike ${"%" + f.q + "%"} or x.summary ilike ${"%" + f.q + "%"})` : tx``}
-      ${f.status ? tx`and o.status = ${f.status}` : tx``} ${f.regionId ? tx`and o.region_id = ${f.regionId}` : tx``} ${f.agencyId ? tx`and o.agency_id = ${f.agencyId}` : tx``}
+      ${f.status ? (f.status in QUEUES ? tx`and ${inQueue(tx, f.status as Queue)}` : tx`and o.status = ${f.status}`) : tx``} ${f.regionId ? tx`and o.region_id = ${f.regionId}` : tx``} ${f.agencyId ? tx`and o.agency_id = ${f.agencyId}` : tx``}
       ${f.from ? tx`and o.placed_at >= ${f.from}::date` : tx``} ${f.to ? tx`and o.placed_at < ${f.to}::date + 1` : tx``}
     order by o.placed_at desc limit ${limit} offset ${(page - 1) * limit}`;
   const total = rows[0]?.total ?? 0;
-  return { rows: rows as OrderRow[], total, page, pages: Math.ceil(total / limit) };
+  return { rows: rows.map(({ active, discount, shipping, vatBp, ...r }): OrderRow => { const due = amountDue({ active, discount, shipping, vatBp }); return { ...r, netCents: due.net, totalCents: due.total }; }), total, page, pages: Math.ceil(total / limit) };
 });
 
 type Address = { label?: string; name?: string; recipient?: string; line1: string; line2?: string | null; postalCode: string; city: string; country?: string };
@@ -184,9 +212,10 @@ export type OrderItem = {
   approval: { id: string; status: string; currentVersionId: string; approvedVersionId: string | null; decidedAt: string | null; versions: { id: string; no: number; fileId: string | null; fileName: string | null; mime: string | null; sha256: string; customization: { title: string; message: string; instructions: string }; at: string }[]; history: { action: string; actor: string; comment: string | null; at: string; versionId: string | null }[] } | null;
 };
 export const getOrder = (s: Session, number: string) => withUser(s, async (tx) => {
-  const [o] = await tx<(Omit<OrderRow, "items" | "units" | "firstImage" | "summary"> & { userId: string; costCenter: string | null; entity: string | null; shipTo: Address; billTo: Address; method: { name: string; leadMin: number; leadMax: number }; internalRef: string | null; comment: string | null; subtotal: number; discount: number; shipping: number; vatBp: number; vat: number; mixedPolicy: string; isDemo: boolean })[]>`
+  const from = await billableFrom(tx, s);
+  const [o] = await tx<(Omit<OrderRow, "refused" | "placedCents" | "items" | "units" | "firstImage" | "summary"> & { userId: string; costCenter: string | null; entity: string | null; shipTo: Address; billTo: Address; method: { name: string; leadMin: number; leadMax: number }; internalRef: string | null; comment: string | null; subtotal: number; discount: number; shipping: number; vatBp: number; vat: number; mixedPolicy: string; isDemo: boolean })[]>`
     select o.id, o.number, o.status, o.user_id "userId", o.placed_at "placedAt", o.requester_name requester, r.name region, a.name agency, cc.code "costCenter", le.name entity, o.ship_to "shipTo", o.bill_to "billTo", o.shipping_method method, o.internal_ref "internalRef", o.comment,
-      o.subtotal_cents subtotal, o.discount_cents discount, o.shipping_cents shipping, o.vat_bp "vatBp", o.vat_cents vat, o.total_cents "totalCents", (o.subtotal_cents - o.discount_cents + o.shipping_cents) "netCents", o.billing_status "billingStatus", o.mixed_policy "mixedPolicy", o.is_demo "isDemo"
+      o.subtotal_cents subtotal, o.discount_cents discount, o.shipping_cents shipping, o.vat_bp "vatBp", o.vat_cents vat, o.total_cents "totalCents", (o.subtotal_cents - o.discount_cents + o.shipping_cents) "netCents", ${billingLabel(tx, from)} "billingStatus", o.mixed_policy "mixedPolicy", o.is_demo "isDemo"
     from orders o left join regions r on r.id = o.region_id left join agencies a on a.id = o.agency_id left join cost_centers cc on cc.id = o.cost_center_id left join legal_entities le on le.id = o.legal_entity_id where o.number = ${number}`;
   if (!o) return null;
   const items = await tx<OrderItem[]>`
@@ -202,7 +231,8 @@ export const getOrder = (s: Session, number: string) => withUser(s, async (tx) =
     select s.id, s.number, s.carrier, s.tracking_number tracking, s.tracking_url url, s.status, s.shipped_at "shippedAt", s.delivered_at "deliveredAt", (select jsonb_agg(jsonb_build_object('name', i.name || ' — ' || i.variant_label, 'quantity', si.quantity)) from shipment_items si join order_items i on i.id = si.order_item_id where si.shipment_id = s.id) lines
     from shipments s where s.order_id = ${o.id} order by s.shipped_at`;
   const invoices = await tx<{ number: string; issuedAt: string; fileId: string | null }[]>`select ir.external_number number, ir.issued_at::text "issuedAt", ir.file_id "fileId" from invoice_references ir join billing_batch_orders b on b.batch_id = ir.batch_id where b.order_id = ${o.id}`;
-  return { ...o, items, history, shipments, invoices };
+  const open = items.filter((i) => !isClosed(i.status)), active = open.reduce((a, i) => a + i.lineCents, 0);
+  return { ...o, items, history, shipments, invoices, removed: o.subtotal - active, due: amountDue({ active: open.length ? active : null, discount: o.discount, shipping: o.shipping, vatBp: o.vatBp }) };
 });
 export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 

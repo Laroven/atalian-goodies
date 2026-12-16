@@ -8,5 +8,5 @@ export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("q") ?? "").slice(0, 80).trim();
   if (q.length < 2) return Response.json([]);
   const { items } = await listProducts(s, { q, limit: 6 });
-  return Response.json(items.map((i) => ({ slug: i.slug, name: i.name, category: i.category, image: i.image, fromCents: i.fromCents })), { headers: { "cache-control": "private, max-age=30" } });
+  return Response.json(items.map((i) => ({ slug: i.slug, name: i.name, category: i.category, image: i.image, unitCents: i.unitCents })), { headers: { "cache-control": "private, max-age=30" } });
 }

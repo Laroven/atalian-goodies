@@ -1,28 +1,30 @@
 import "server-only";
 import { z } from "zod";
 import { DomainError } from "@/domain/errors";
-import { applyBp } from "@/domain/money";
+import { amountDue } from "@/domain/pricing";
 import type { Session } from "../auth/accounts";
 import { withService, withUser, type Tx } from "../db";
 import { audit } from "./audit";
+import { isBillable } from "./orders";
 import { getSetting } from "./settings";
 
 export const batchSchema = z.object({ scope: z.enum(["national", "region", "agency", "legal_entity", "cost_center", "order"]), from: z.iso.date("Date de début attendue."), to: z.iso.date("Date de fin attendue.") })
   .refine((v) => v.from <= v.to, { path: ["to"], message: "La fin doit suivre le début." });
 type Billable = { id: string; number: string; placedAt: Date; requester: string; group: string; net: number; vat: number; total: number };
 
+/** Ensemble des commandes facturables, toutes périodes confondues : évite d'oublier une commande ancienne. */
+export const billingBacklog = (s: Session) => withUser(s, async (tx) => (await tx<{ n: number; from: string | null; to: string | null }[]>`select count(*)::int n, min(o.placed_at)::date::text "from", max(o.placed_at)::date::text "to" from orders o where o.organization_id = ${s.orgId} and ${isBillable(tx, (await getSetting(tx, s.orgId, "billing")).billableFrom)}`)[0]!);
 /** Montant facturable : lignes annulées ou refusées exclues ; montants unitaires toujours issus de la commande figée. */
 async function billable(tx: Tx, orgId: string, i: z.output<typeof batchSchema>, lock: boolean): Promise<Billable[]> {
   const { billableFrom } = await getSetting(tx, orgId, "billing");
   const label = { national: tx`'National'`, region: tx`coalesce(r.name, 'Sans région')`, agency: tx`coalesce(a.name, 'Sans agence')`, legal_entity: tx`coalesce(le.name, 'Sans entité')`, cost_center: tx`coalesce(cc.code, 'Sans centre de coût')`, order: tx`o.number` }[i.scope];
-  const rows = await tx<{ id: string; number: string; placedAt: Date; requester: string; group: string; lines: number; discount: number; shipping: number; vat_bp: number }[]>`
+  const rows = await tx<{ id: string; number: string; placedAt: Date; requester: string; group: string; lines: number | null; discount: number; shipping: number; vat_bp: number }[]>`
     select o.id, o.number, o.placed_at "placedAt", o.requester_name requester, ${label} "group", o.discount_cents discount, o.shipping_cents shipping, o.vat_bp,
-      (select coalesce(sum(line_cents), 0) from order_items x where x.order_id = o.id and x.status not in ('cancelled','rejected')) lines
+      (select sum(line_cents)::int from order_items x where x.order_id = o.id and x.status not in ('cancelled','rejected')) lines
     from orders o left join regions r on r.id = o.region_id left join agencies a on a.id = o.agency_id left join legal_entities le on le.id = o.legal_entity_id left join cost_centers cc on cc.id = o.cost_center_id
-    where o.organization_id = ${orgId} and o.billing_status = 'to_bill' and o.placed_at >= ${i.from}::date and o.placed_at < ${i.to}::date + 1
-      ${billableFrom === "placed" ? tx`and o.status not in ('cancelled','rejected','pending_approval','changes_requested')` : billableFrom === "shipped" ? tx`and o.status in ('shipped','delivered')` : tx`and o.status = 'delivered'`}
+    where o.organization_id = ${orgId} and ${isBillable(tx, billableFrom)} and o.placed_at >= ${i.from}::date and o.placed_at < ${i.to}::date + 1
     order by "group", o.placed_at ${lock ? tx`for update of o` : tx``}`;
-  return rows.map((r) => { const net = Math.max(0, r.lines - r.discount) + r.shipping, vat = applyBp(net, r.vat_bp); return { id: r.id, number: r.number, placedAt: r.placedAt, requester: r.requester, group: r.group, net, vat, total: net + vat }; });
+  return rows.map((r) => { const { net, vat, total } = amountDue({ active: r.lines, discount: r.discount, shipping: r.shipping, vatBp: r.vat_bp }); return { id: r.id, number: r.number, placedAt: r.placedAt, requester: r.requester, group: r.group, net, vat, total }; });
 }
 const grouped = (rows: Billable[]) => [...Map.groupBy(rows, (r) => r.group)].map(([label, orders]) => ({ label, orders, net: sum(orders, "net"), vat: sum(orders, "vat"), total: sum(orders, "total") }));
 const sum = (r: Billable[], k: "net" | "vat" | "total") => r.reduce((a, x) => a + x[k], 0);

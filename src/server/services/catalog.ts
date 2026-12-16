@@ -3,7 +3,7 @@ import type { Actor, Tx } from "../db";
 import { withUser } from "../db";
 
 export type Card = {
-  id: string; slug: string; ref: string; name: string; short: string; category: string; image: string | null; fromCents: number; min: number; multiple: number;
+  id: string; slug: string; ref: string; name: string; short: string; category: string; image: string | null; fromCents: number; fromQty: number; unitCents: number; min: number; multiple: number;
   supplyMode: string; isKit: boolean; isNew: boolean; approval: boolean; available: number; favorite: boolean; criteria: string[]; variants: number; firstVariant: string | null;
 };
 export type Filters = { q?: string; category?: string; criteria?: string[]; min?: number; max?: number; stock?: boolean; sort?: string; page?: number; ids?: string[]; featured?: boolean; fresh?: boolean; favorites?: boolean; limit?: number };
@@ -13,6 +13,9 @@ const cardColumns = (tx: Tx) => tx`
   app.needs_approval(p.id) approval,
   (select i.storage_path from product_images i where i.product_id = p.id order by i.position limit 1) image,
   (select min(t.unit_price_cents) from price_tiers t where t.product_id = p.id) "fromCents",
+  (select t.min_qty from price_tiers t where t.product_id = p.id order by t.unit_price_cents, t.min_qty limit 1) "fromQty",
+  greatest(0, coalesce((select t.unit_price_cents from price_tiers t where t.product_id = p.id and t.min_qty <= p.min_quantity order by t.min_qty desc limit 1), (select t.unit_price_cents from price_tiers t where t.product_id = p.id order by t.min_qty limit 1))
+    + coalesce((select v.price_delta_cents from product_variants v where v.product_id = p.id and v.is_active order by v.position limit 1), 0)) "unitCents",
   (select count(*)::int from product_variants v where v.product_id = p.id and v.is_active) variants,
   (select v.id from product_variants v where v.product_id = p.id and v.is_active order by v.position limit 1) "firstVariant",
   case when p.is_kit then app.kit_available(p.id) else (select coalesce(sum(app.variant_available(v.id)),0)::int from product_variants v where v.product_id = p.id and v.is_active) end available,
@@ -27,32 +30,44 @@ async function expand(tx: Tx, orgId: string, q: string): Promise<string[]> {
   const [self] = await tx<{ n: string }[]>`select app.norm(${q}) n`;
   return [...new Set([self!.n, ...rows.map((r) => r.alt)].filter(Boolean))];
 }
+/** « ATL-121 », « atl 121 » ou un SKU : la référence exacte d'abord, sinon celles qui commencent ainsi. Aucun résultat approché. */
+async function byReference(tx: Tx, orgId: string, q: string): Promise<string[]> {
+  const code = q.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (code.length < 4 || !/\d/.test(code)) return [];
+  const flat = (c: ReturnType<Tx>) => tx`regexp_replace(lower(${c}), '[^a-z0-9]', '', 'g')`;
+  const rows = await tx<{ id: string; exact: boolean }[]>`select p.id, bool_or(${flat(tx`p.ref`)} = ${code} or ${flat(tx`v.sku`)} = ${code}) exact from products p left join product_variants v on v.product_id = p.id and v.is_active
+    where p.organization_id = ${orgId} and (${flat(tx`p.ref`)} like ${code + "%"} or ${flat(tx`v.sku`)} like ${code + "%"}) group by p.id`;
+  const exact = rows.filter((r) => r.exact);
+  return (exact.length ? exact : rows).map((r) => r.id);
+}
 function matches(tx: Tx, terms: string[]) {
   return terms.map((t) => {
     const tokens = t.split(" ").map((w) => (w.length > 3 ? w.replace(/[sx]$/, "") : w));
-    return tx`((${tokens.map((w, i) => tx`${i ? tx`and` : tx``} p.search_text like ${"%" + w + "%"}`)}) or (length(${t}) > 3 and word_similarity(${t}, p.search_text) >= 0.5))`;
+    const digits = tokens.filter((w) => /\d/.test(w)); // un nombre ne s'approche pas : 121 n'est pas 120
+    return tx`((${tokens.map((w, i) => tx`${i ? tx`and` : tx``} p.search_text like ${"%" + w + "%"}`)}) or (length(${t}) > 3 and word_similarity(${t}, p.search_text) >= 0.5 ${digits.length ? digits.map((w) => tx`and p.search_text like ${"%" + w + "%"}`) : tx``}))`;
   }).reduce((a, b) => tx`${a} or ${b}`);
 }
 
 export async function listProducts(actor: Actor, f: Filters) {
   const limit = f.limit ?? 12, page = Math.max(1, f.page ?? 1);
   return withUser(actor, async (tx) => {
-    const terms = f.q?.trim() ? await expand(tx, actor.orgId, f.q) : [];
-    if (f.q?.trim() && !terms.length) return { items: [] as Card[], total: 0, page, pages: 0 };
+    const refs = f.q?.trim() ? await byReference(tx, actor.orgId, f.q) : [];
+    const terms = f.q?.trim() && !refs.length ? await expand(tx, actor.orgId, f.q) : [];
+    if (f.q?.trim() && !terms.length && !refs.length) return { items: [] as Card[], total: 0, page, pages: 0 };
     const base = tx`select ${cardColumns(tx)}, p.position, p.created_at,
         ${terms.length ? tx`greatest(${terms.map((t, i) => tx`${i ? tx`,` : tx``} word_similarity(${t}, app.norm(p.name))`)})` : tx`0`} score,
         (select count(*) from order_items oi where oi.product_id = p.id) sold
       from products p join categories c on c.id = p.category_id left join categories pc on pc.id = c.parent_id
       where p.organization_id = ${actor.orgId} and p.status = 'approved' and p.is_visible
-        ${terms.length ? tx`and (${matches(tx, terms)})` : tx``}
+        ${refs.length ? tx`and p.id = any(${refs}::uuid[])` : terms.length ? tx`and (${matches(tx, terms)})` : tx``}
         ${f.category ? tx`and (c.slug = ${f.category} or pc.slug = ${f.category})` : tx``}
         ${f.ids ? tx`and p.id = any(${f.ids}::uuid[])` : tx``}
         ${f.featured ? tx`and p.is_featured` : tx``} ${f.fresh ? tx`and p.is_new` : tx``}
         ${f.favorites ? tx`and exists(select 1 from favorites f where f.product_id = p.id and f.user_id = app.uid())` : tx``}
         ${f.criteria?.length ? tx`and (select count(*) from product_criteria x join sustainability_criteria s on s.id = x.criterion_id where x.product_id = p.id and s.code = any(${f.criteria})) = ${f.criteria.length}` : tx``}`;
-    const order = { "prix-asc": tx`"fromCents" asc`, "prix-desc": tx`"fromCents" desc`, nom: tx`name asc`, nouveautes: tx`"isNew" desc, created_at desc` }[f.sort ?? ""] ?? (terms.length ? tx`score desc, position` : tx`position`);
+    const order = { "prix-asc": tx`"unitCents" asc`, "prix-desc": tx`"unitCents" desc`, nom: tx`name asc`, nouveautes: tx`"isNew" desc, created_at desc` }[f.sort ?? ""] ?? (terms.length ? tx`score desc, position` : tx`position`);
     const rows = await tx<(Card & { total: number })[]>`select *, count(*) over()::int total from (${base}) x
-      where true ${f.min != null ? tx`and "fromCents" >= ${f.min}` : tx``} ${f.max != null ? tx`and "fromCents" <= ${f.max}` : tx``}
+      where true ${f.min != null ? tx`and "unitCents" >= ${f.min}` : tx``} ${f.max != null ? tx`and "unitCents" <= ${f.max}` : tx``}
         ${f.stock ? tx`and ("supplyMode" not in ('stock','stock_reserved') or available >= "min")` : tx``}
       order by ${order}, id limit ${limit} offset ${(page - 1) * limit}`;
     const total = rows[0]?.total ?? 0;

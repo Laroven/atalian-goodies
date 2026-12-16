@@ -1,9 +1,9 @@
 # Guide Fanystyle
 ## Chaque jour
-Le **Tableau de bord** liste ce qui attend une action : commandes à prendre en charge, à expédier, à facturer, demandes, dossiers RSE, stocks sous le seuil.
+Le **Tableau de bord** liste ce qui attend une action : visuels à composer, commandes à prendre en charge, à expédier, à facturer, demandes, dossiers RSE, stocks sous le seuil.
 
 ## Traiter une commande
-Ouvrir la commande, faire avancer chaque ligne avec **Faire avancer…**, puis **Expédier** les lignes prêtes. Une ligne soumise à validation ne peut pas passer en production avant l'accord. Une annulation exige un motif.
+Ouvrir la commande, faire avancer chaque ligne avec **Faire avancer…**, ou toutes d'un coup avec **Passer les N articles en préparation**, puis **Expédier** les lignes prêtes. Une ligne soumise à validation ne peut pas passer en production avant l'accord. Une annulation exige un motif, tout comme **Revenir à**, qui corrige une étape validée par erreur.
 
 ## Composer un visuel
 Quand une demande arrive sans fichier, elle porte la mention **Visuel à composer** dans Validations. Ouvrez-la, puis **Déposer le visuel**. Le service communication est prévenu et décide. La production reste bloquée jusqu'à son accord.

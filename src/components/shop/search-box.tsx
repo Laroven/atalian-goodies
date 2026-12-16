@@ -7,7 +7,7 @@ import { submitSearch } from "@/app/(boutique)/actions";
 import { formatCents } from "@/domain/money";
 import { mediaUrl } from "@/lib/media";
 
-type Hit = { slug: string; name: string; category: string; image: string | null; fromCents: number };
+type Hit = { slug: string; name: string; category: string; image: string | null; unitCents: number };
 export function SearchBox() {
   const id = useId(), params = useSearchParams(), path = usePathname(), current = path.startsWith("/catalogue") ? (params.get("q") ?? "") : "";
   const [q, setQ] = useState(current), [hits, setHits] = useState<Hit[]>([]), [open, setOpen] = useState(false), [at, setAt] = useState(-1);
@@ -42,7 +42,7 @@ export function SearchBox() {
                   {/* eslint-disable-next-line @next/next/no-img-element -- route privée */}
                   <img src={mediaUrl(h.image, 160)} alt="" width={44} height={44} className="size-11 rounded-md bg-surface object-cover" />
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium">{h.name}</span><span className="text-[.8125rem] text-grey">{h.category}</span></span>
-                  <span className="tnum text-sm whitespace-nowrap">dès {formatCents(h.fromCents)}</span>
+                  <span className="tnum text-sm whitespace-nowrap">{formatCents(h.unitCents)} HT</span>
                 </Link>
               </li>
             ))}

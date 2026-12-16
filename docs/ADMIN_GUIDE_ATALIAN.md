@@ -4,7 +4,7 @@ Pour les administrateurs, responsables régionaux et le service communication. L
 ## Service communication
 Le nombre de visuels à valider figure dans le menu **Validations**.
 1. Ouvrez la demande et le fichier joint.
-2. **Approuver**, **Demander une modification** ou **Refuser**. Un commentaire précis évite un aller-retour.
+2. **Approuver**, **Demander une modification** ou **Refuser**. Un commentaire précis évite un aller-retour. Le refus est définitif : pour obtenir une correction, choisissez **Demander une modification**.
 
 Tant que le visuel n'est pas joint, la demande affiche **Visuel à composer** et ne peut pas être approuvée : vous serez prévenu à son dépôt. Votre accord porte sur la version affichée. Si le visuel change, il vous est soumis de nouveau. Vous pouvez aussi modifier les textes et visuels du site dans **Contenus du site**.
 

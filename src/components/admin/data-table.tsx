@@ -5,14 +5,14 @@ import { cn } from "cn";
 import { Button } from "../ui/button";
 
 export type Col = { label: string; right?: boolean; sort?: boolean; hide?: boolean; className?: string };
-export type Row = { id: string; cells: ReactNode[]; sort?: (string | number | null)[]; search?: string; tags?: Record<string, string>; muted?: boolean };
+export type Row = { id: string; cells: ReactNode[]; sort?: (string | number | null)[]; search?: string; tags?: Record<string, string | string[]>; muted?: boolean };
 type Filter = { key: string; label: string; options: [string, string][] };
 const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /** Tableau du back-office : recherche, filtres, tri et pagination sur des données déjà limitées aux droits de l'utilisateur. */
 export function DataTable({ cols, rows, filters = [], empty, size = 25, placeholder = "Rechercher", initial = {}, caption }: { cols: Col[]; rows: Row[]; filters?: Filter[]; empty: string; size?: number; placeholder?: string; initial?: Record<string, string>; caption: string }) {
   const [q, setQ] = useState(""), [f, setF] = useState<Record<string, string>>(initial), [page, setPage] = useState(1), [by, setBy] = useState<{ i: number; desc: boolean } | null>(null);
   const shown = useMemo(() => {
-    const terms = norm(q).split(/\s+/).filter(Boolean), out = rows.filter((r) => terms.every((t) => norm(r.search ?? "").includes(t)) && Object.entries(f).every(([k, v]) => !v || r.tags?.[k] === v));
+    const terms = norm(q).split(/\s+/).filter(Boolean), out = rows.filter((r) => terms.every((t) => norm(r.search ?? "").includes(t)) && Object.entries(f).every(([k, v]) => !v || [r.tags?.[k]].flat().includes(v)));
     return by ? [...out].sort((a, b) => { const x = a.sort?.[by.i] ?? "", y = b.sort?.[by.i] ?? ""; return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "fr", { numeric: true })) * (by.desc ? -1 : 1); }) : out;
   }, [q, f, rows, by]);
   const pages = Math.max(1, Math.ceil(shown.length / size)), p = Math.min(page, pages), searchable = rows.length > 8 || filters.length > 0;

@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import "@/server/zod-fr";
 import { toFailure, type Result } from "@/server/action";
 import { login, logout, passwordSchema, requestReset, setPasswordWithToken, verifyMfa } from "@/server/auth/accounts";
 import { clearSessionCookie, getRawSession, readSessionToken, requestMeta, setSessionCookie } from "@/server/auth/session";

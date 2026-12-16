@@ -7,7 +7,7 @@ import type { Session } from "../auth/accounts";
 import { withService, withUser } from "../db";
 import { audit } from "./audit";
 import { notify } from "./notify";
-import { addHistory, refreshOrder } from "./orders";
+import { addHistory, inQueue, refreshOrder } from "./orders";
 import { consumeItem } from "./stock";
 
 export const shipSchema = z.object({
@@ -55,4 +55,4 @@ export const listShipments = (s: Session, status?: string) => withUser(s, (tx) =
   select s.id, s.number, o.number "order", o.requester_name requester, o.ship_to->>'city' city, a.name agency, s.carrier, s.tracking_number tracking, s.tracking_url url, s.status, s.shipped_at "shippedAt", s.delivered_at "deliveredAt", (select sum(quantity)::int from shipment_items si where si.shipment_id = s.id) units
   from shipments s join orders o on o.id = s.order_id left join agencies a on a.id = o.agency_id where true ${status ? tx`and s.status = ${status}` : tx``} order by s.shipped_at desc limit 200`);
 export const readyOrders = (s: Session) => withUser(s, (tx) => tx<{ number: string; requester: string; agency: string | null; units: number }[]>`
-  select o.number, o.requester_name requester, a.name agency, sum(i.quantity - i.quantity_shipped)::int units from orders o join order_items i on i.order_id = o.id and i.status in ('ready','partially_shipped') left join agencies a on a.id = o.agency_id group by o.number, o.requester_name, a.name, o.placed_at order by o.placed_at`);
+  select o.number, o.requester_name requester, a.name agency, sum(i.quantity - i.quantity_shipped)::int units from orders o join order_items i on i.order_id = o.id and i.status in ('ready','partially_shipped') left join agencies a on a.id = o.agency_id where ${inQueue(tx, "a-expedier")} group by o.number, o.requester_name, a.name, o.placed_at order by o.placed_at`);

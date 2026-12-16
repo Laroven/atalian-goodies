@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 
 export function Reorder({ number, small }: { number: string; small?: boolean }) {
-  const router = useRouter(), a = useAction(reorderAction, { success: (r) => `${r.added} article${r.added > 1 ? "s" : ""} ajouté${r.added > 1 ? "s" : ""} au panier${r.skipped ? `, ${r.skipped} indisponible${r.skipped > 1 ? "s" : ""}` : ""}.`, onDone: () => router.push("/panier") });
+  const router = useRouter(), a = useAction(reorderAction, { success: (r) => `${r.added} article${r.added > 1 ? "s" : ""} ajouté${r.added > 1 ? "s" : ""} au panier${r.skipped ? `, ${r.skipped} indisponible${r.skipped > 1 ? "s" : ""}` : ""}${r.custom ? `, ${r.custom} à personnaliser` : ""}.`, onDone: () => router.push(`/panier?reprise=${number}`) });
   return <Button variant="outline" size={small ? "sm" : "default"} disabled={a.pending} onClick={() => a.run(number)}><RotateCcw />{a.pending ? "Ajout…" : "Commander à nouveau"}</Button>;
 }
 export function CancelOrder({ number }: { number: string }) {

@@ -14,10 +14,10 @@ export const metadata: Metadata = { title: { default: "Back-office", template: "
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const s = await requireUser();
   if (!canAccessBackOffice(s.permissions)) notFound();
-  const groups = visibleModules(s.permissions), reviewer = s.permissions.has("approvals.review");
+  const groups = visibleModules(s.permissions), reviewer = s.permissions.has("approvals.review"), composer = s.permissions.has("artwork.prepare");
   const [n] = await withUser(s, (tx) => tx<{ unread: number; approvals: number; requests: number; gaps: number }[]>`select (select count(*)::int from notifications where read_at is null) unread,
-    (select count(*)::int from approval_requests where status = 'pending') approvals, (select count(*)::int from product_requests where status = 'new') requests, (select count(*)::int from search_gaps where status = 'new') gaps`);
-  const counts = { ...(reviewer ? { "/admin/validations": n!.approvals } : {}), "/admin/demandes": n!.requests, "/admin/recherches": n!.gaps };
+    (select count(*)::int from approval_requests a join artwork_versions v on v.id = a.current_version_id where a.status = 'pending' and v.file_id is ${reviewer ? tx`not null` : tx`null`}) approvals, (select count(*)::int from product_requests where status = 'new') requests, (select count(*)::int from search_gaps where status = 'new') gaps`);
+  const counts = { ...(reviewer || composer ? { "/admin/validations": n!.approvals } : {}), "/admin/demandes": n!.requests, "/admin/recherches": n!.gaps };
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
       <a href="#contenu" className="sr-only z-50 rounded-lg bg-night px-4 py-2 text-white focus:not-sr-only focus:absolute focus:top-3 focus:left-3">Aller au contenu</a>

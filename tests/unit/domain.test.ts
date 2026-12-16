@@ -1,9 +1,11 @@
+import { z } from "zod";
+import "@/server/zod-fr";
 import { describe, expect, it } from "vitest";
 import { parseCsv, toCsv } from "@/domain/csv";
 import { applyBp, parseEuros } from "@/domain/money";
 import { blockedByApproval, canTransition, deriveOrderStatus } from "@/domain/order-state";
 import { PROVIDER_ONLY, ROLES } from "@/domain/permissions";
-import { orderTotals, quantityError, shippingFee, unitPrice } from "@/domain/pricing";
+import { amountDue, orderTotals, quantityError, shippingFee, unitPrice } from "@/domain/pricing";
 import { checkTotp, decrypt, encrypt, hashPassword, totp, verifyPassword } from "@/server/auth/crypto";
 
 const tiers = [{ minQty: 100, unitCents: 80 }, { minQty: 10, unitCents: 100 }];
@@ -22,6 +24,15 @@ describe("tarification", () => {
     expect(orderTotals([{ unitCents: 333, quantity: 3 }], 101, 2000)).toEqual({ subtotal: 999, discount: 0, shipping: 101, net: 1100, vat: 220, total: 1320 });
     expect(applyBp(5, 1000)).toBe(1); // 0,5 centime arrondi au supérieur
     expect(shippingFee({ feeCents: 1290, freeFromCents: 30000 }, 30000)).toBe(0);
+  });
+  it("recalcule le montant dû sans les lignes refusées ou annulées", () => {
+    expect(amountDue({ active: 10000, discount: 0, shipping: 900, vatBp: 2000 })).toEqual({ net: 10900, vat: 2180, total: 13080, shipping: 900 });
+    expect(amountDue({ active: 500, discount: 800, shipping: 0, vatBp: 2000 }).net).toBe(0);
+    expect(amountDue({ active: null, discount: 0, shipping: 900, vatBp: 2000 })).toEqual({ net: 0, vat: 0, total: 0, shipping: 0 });
+  });
+  it("aucun message de validation en anglais", () => {
+    const s = z.object({ n: z.coerce.number().int().min(1), t: z.string().min(3), e: z.email(), d: z.iso.date(), u: z.uuid(), o: z.enum(["a"]), l: z.array(z.string()).min(1) });
+    for (const v of [{}, { n: NaN, t: "", e: "", d: "", u: "", o: "", l: [] }, { n: 0, t: "ab", e: "x", d: "x", u: "x", o: "z", l: [1] }, { n: 1.5, t: 4, e: 4, d: 4, u: 4, o: 4, l: 4 }]) for (const i of s.safeParse(v).error!.issues) expect(i.message).not.toMatch(/invalid (input|email|string|option)|expected|too |NaN|received/i);
   });
   it("lit les montants saisis à la française", () => {
     expect([parseEuros("1 234,5"), parseEuros("0,07"), parseEuros("12.50 €"), parseEuros("1,234"), parseEuros("-3")]).toEqual([123450, 7, 1250, null, null]);

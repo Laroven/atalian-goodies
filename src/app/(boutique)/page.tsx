@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SectionTitle } from "@/components/kit";
 import { ProductCard } from "@/components/shop/product-card";
 import { buttonVariants } from "@/components/ui/button";
+import { formatCents } from "@/domain/money";
 import { mediaUrl } from "@/lib/media";
 import { requireUser } from "@/server/auth/session";
 import { frequentProducts, listCategories, listCriteria, listProducts } from "@/server/services/catalog";
@@ -52,7 +53,7 @@ export default async function Home() {
         <aside className="flex flex-col">
           <SectionTitle title={sec!.favorites!} href={favorites.total ? "/favoris" : undefined} />
           {favorites.total ? (
-            <ul className="panel divide-y divide-line">{favorites.items.map((p) => <li key={p.id}><Link href={`/produits/${p.slug}`} className="flex items-center gap-3 p-3 hover:bg-surface"><img src={mediaUrl(p.image, 160)} alt="" width={60} height={60} className="size-15 rounded-lg bg-surface object-cover" /><span><span className="block leading-snug font-semibold">{p.name}</span><span className="tnum text-sm text-grey">dès {(p.fromCents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" })} HT</span></span></Link></li>)}</ul>
+            <ul className="panel divide-y divide-line">{favorites.items.map((p) => <li key={p.id}><Link href={`/produits/${p.slug}`} className="flex items-center gap-3 p-3 hover:bg-surface"><img src={mediaUrl(p.image, 160)} alt="" width={60} height={60} className="size-15 rounded-lg bg-surface object-cover" /><span><span className="block leading-snug font-semibold">{p.name}</span><span className="tnum text-sm text-grey">{formatCents(p.unitCents)} HT l&apos;unité</span></span></Link></li>)}</ul>
           ) : (
             <div className="rounded-xl border border-dashed border-input p-6 text-center"><Heart className="mx-auto size-7 text-orange-deep" strokeWidth={1.6} /><p className="mt-3 font-semibold">Gardez vos articles sous la main</p><p className="mt-1 text-sm text-grey">Touchez le cœur d&apos;un produit pour le retrouver ici.</p></div>
           )}

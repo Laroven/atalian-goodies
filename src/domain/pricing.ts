@@ -28,3 +28,13 @@ export function orderTotals(lines: { unitCents: number; quantity: number }[], sh
   const vat = applyBp(net, vatBp);
   return { subtotal, discount, shipping: shippingCents, net, vat, total: net + vat };
 }
+
+/**
+ * Montant restant dû : les lignes refusées ou annulées sortent du calcul, les prix figés à la commande ne changent pas.
+ * `active` est la somme des lignes maintenues, ou `null` si aucune ne l'est (rien n'est dû, livraison comprise).
+ */
+export function amountDue(o: { active: number | null; discount: number; shipping: number; vatBp: number }) {
+  if (o.active === null) return { net: 0, vat: 0, total: 0, shipping: 0 };
+  const net = Math.max(0, o.active - o.discount) + o.shipping, vat = applyBp(net, o.vatBp);
+  return { net, vat, total: net + vat, shipping: o.shipping };
+}

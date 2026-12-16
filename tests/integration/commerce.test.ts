@@ -4,13 +4,13 @@ import type { Session } from "@/server/auth/accounts";
 import { closePools, withService, withUser } from "@/server/db";
 import { decide, prepareArtwork, resubmit } from "@/server/services/approvals";
 import { attachInvoice, createBatches, listBatches, previewBatches, setBatchStatus } from "@/server/services/billing";
-import { getCart, reorder } from "@/server/services/cart";
+import { addManyToCart, customRequest, getCart, reorder, reorderLeftovers } from "@/server/services/cart";
 import { getProduct, listProducts, toggleFavorite } from "@/server/services/catalog";
 import { listGaps } from "@/server/services/needs";
-import { cancelOwnOrder, getOrder, placeOrder, setItemStatus } from "@/server/services/orders";
+import { advanceOrder, cancelOwnOrder, getOrder, listOrders, placeOrder, setItemStatus } from "@/server/services/orders";
 import { importCatalog, saveKit, setProductStatus } from "@/server/services/products";
 import { logEmptySearch } from "@/server/services/search-log";
-import { createShipment, markDelivered } from "@/server/services/shipments";
+import { createShipment, markDelivered, readyOrders } from "@/server/services/shipments";
 import { dashboard } from "@/server/services/stats";
 import { createReplenishment, receiveReplenishment, recordMovement } from "@/server/services/stock";
 import { add, artwork, as, checkout, custom, one, order, setStock, variant } from "./helpers";
@@ -29,10 +29,22 @@ describe("catalogue et recherche", () => {
     expect(await names("lanyard")).toContain("Tour de cou");
     expect(await names("trottinette")).toEqual([]);
   });
+  it("référence ou SKU : résultat exact, jamais d'approximation", async () => {
+    const p = (await getProduct(a, "t-shirt"))!, found = async (q: string) => (await listProducts(a, { q, limit: 50 })).items.map((i) => i.ref);
+    expect(await found(p.ref)).toEqual([p.ref]);
+    expect(await found(p.ref.toLowerCase().replace("-", " "))).toEqual([p.ref]);
+    expect(await found(p.variantList[0]!.sku)).toEqual([p.ref]);
+    expect((await found(p.ref.slice(0, -1))).every((r) => r.startsWith(p.ref.slice(0, -1)))).toBe(true);
+    expect(await found("ATL-987")).toEqual([]);
+  });
+  it("affiche le prix payé à la quantité minimale", async () => {
+    const { items } = await listProducts(a, { limit: 50 });
+    for (const i of items) { const p = (await getProduct(a, i.slug))!, tier = [...p.tiers].reverse().find((x) => x.minQty <= p.min) ?? p.tiers[0]!; expect(i.unitCents).toBe(tier.unitCents + p.variantList[0]!.delta); }
+  });
   it("combine filtres, tri et pagination", async () => {
     const r = await listProducts(a, { category: "bureau", criteria: ["recycle"], sort: "prix-asc", limit: 2 });
     expect(r.pages).toBeGreaterThan(1);
-    expect(r.items[0]!.fromCents).toBeLessThanOrEqual(r.items[1]!.fromCents);
+    expect(r.items[0]!.unitCents).toBeLessThanOrEqual(r.items[1]!.unitCents);
     expect((await listProducts(a, { category: "supports-de-communication" })).total).toBe(4);
   });
   it("n'expose ni brouillon ni produit en vérification", async () => {
@@ -105,8 +117,56 @@ describe("commande", () => {
   });
   it("recommande à l'identique", async () => {
     const { number } = await order(a, [["carnet-a5", 10]]);
-    expect(await reorder(a, number)).toEqual({ added: 1, skipped: 0 });
+    expect(await reorder(a, number)).toEqual({ added: 1, skipped: 0, custom: 0 });
     await withService((tx) => tx`delete from cart_items`);
+  });
+});
+
+describe("commandes mixtes et montants", () => {
+  it("plusieurs tailles d'un coup : tout ou rien", async () => {
+    const [s1, s2] = [await variant("t-shirt", 0), await variant("t-shirt", 1)];
+    await expect(addManyToCart(a, [{ variantId: s1, quantity: 10 }, { variantId: randomUUID(), quantity: 10 }])).rejects.toThrow("n'est plus disponible");
+    expect((await getCart(a)).lines).toEqual([]);
+    await addManyToCart(a, [{ variantId: s1, quantity: 10 }, { variantId: s2, quantity: 10 }]);
+    expect((await getCart(a)).lines.length).toBe(2);
+    await withService((tx) => tx`delete from cart_items`);
+  });
+  it("une commande en attente de validation reste dans les files « à prendre en charge » puis « à expédier »", async () => {
+    const { number, items } = await order(a, [["carnet-a5", 10], ["kakemono-roll-up", 1, true]]), inQ = async (status: string) => (await listOrders(fany, { status, limit: 500 })).rows.some((r) => r.number === number);
+    expect([(await getOrder(fany, number))!.status, await inQ("a-prendre-en-charge"), await inQ("a-expedier")]).toEqual(["pending_approval", true, false]);
+    await setItemStatus(fany, items[0]!.id, "preparing", ""); await setItemStatus(fany, items[0]!.id, "ready", "");
+    expect([await inQ("a-prendre-en-charge"), await inQ("a-expedier"), (await readyOrders(fany)).some((r) => r.number === number)]).toEqual([false, true, true]);
+    await withService((tx) => tx`update orders set mixed_policy = 'block' where number = ${number}`); // rien n'avance : la commande sort des files
+    expect([await inQ("a-expedier"), (await readyOrders(fany)).some((r) => r.number === number)]).toEqual([false, false]);
+  });
+  it("un refus sort du montant dû, à l'écran, dans les listes et à la facturation", async () => {
+    const { number, items } = await order(a, [["carnet-a5", 10], ["kakemono-roll-up", 1, true]]), before = (await getOrder(a, number))!;
+    await decide(com, { requestId: items[1]!.request!, versionId: items[1]!.version!, decision: "rejected", comment: "Message hors charte" });
+    const o = (await getOrder(a, number))!, refused = o.items[1]!.lineCents;
+    expect([o.removed, o.due.net, o.subtotal]).toEqual([refused, before.netCents - refused, before.subtotal]);
+    const row = (await listOrders(a, { q: number })).rows[0]!;
+    expect([row.netCents, row.totalCents, row.refused, row.billingStatus]).toEqual([o.due.net, o.due.total, 1, "not_yet"]);
+    expect((await withUser(a, (tx) => tx`select 1 from notifications where link = ${"/commandes/" + number} and title like '%Commande reçue%'`)).length).toBe(0);
+    await setItemStatus(fany, items[0]!.id, "ready", "").catch(() => setItemStatus(fany, items[0]!.id, "preparing", "").then(() => setItemStatus(fany, items[0]!.id, "ready", "")));
+    const sh = await createShipment(fany, { orderNumber: number, carrier: "Test", trackingNumber: "", trackingUrl: "", items: [{ id: items[0]!.id, quantity: 10 }] });
+    expect(sh).toBeTruthy();
+    const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+    const g = (await previewBatches(fany, { scope: "order", from: day, to: day })).find((x) => x.label === number);
+    expect([g?.net, g?.total]).toEqual([o.due.net, o.due.total]);
+    expect((await customRequest(a, items[1]!.id))!.customization.title).toBe(custom.title);
+    expect(await customRequest(b, items[1]!.id)).toBeNull();
+    expect(await reorder(a, number)).toEqual({ added: 1, skipped: 0, custom: 1 });
+    expect((await reorderLeftovers(a, number)).map((x) => [x.custom, !!x.slug])).toEqual([[true, true]]);
+    await withService((tx) => tx`delete from cart_items`);
+  });
+  it("traitement groupé, puis retour d'une étape avec motif", async () => {
+    const { number, items } = await order(a, [["carnet-a5", 10], ["mug-ceramique", 12]]), st = async () => (await getOrder(fany, number))!.items.map((i) => i.status);
+    expect(await advanceOrder(fany, number, "preparing")).toEqual({ moved: 2 }); expect(await advanceOrder(fany, number, "ready")).toEqual({ moved: 2 });
+    expect(await st()).toEqual(["ready", "ready"]);
+    await expect(advanceOrder(fany, number, "ready")).rejects.toThrow("Aucun article");
+    await expect(setItemStatus(fany, items[0]!.id, "preparing", "")).rejects.toThrow("pourquoi");
+    await setItemStatus(fany, items[0]!.id, "preparing", "Erreur de pointage"); await setItemStatus(fany, items[0]!.id, "received", "Pas encore commencé");
+    expect(await st()).toEqual(["received", "ready"]);
   });
 });
 

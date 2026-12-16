@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { APPROVAL_ACTION } from "@/domain/labels";
 import { formatCents } from "@/domain/money";
-import { STATUS } from "@/domain/order-state";
+import { isClosed, STATUS } from "@/domain/order-state";
 import { dateTime, delay, longDate } from "@/lib/format";
 import { mediaUrl } from "@/lib/media";
 import { fileUrl } from "@/server/services/files";
@@ -17,7 +17,7 @@ const STEPS = ["Reçue", "Validée", "En préparation", "Expédiée", "Livrée"]
 /** Position dans le parcours, déduite du statut réel. Une commande close n'affiche pas de progression. */
 export function Progress({ status }: { status: OrderDetail["status"] }) {
   if (status === "cancelled" || status === "rejected") return null;
-  const at = { received: 1, pending_approval: 0, changes_requested: 0, validated: 1, sourcing: 2, preparing: 2, in_production: 2, ready: 2, partially_shipped: 3, shipped: 3, delivered: 4 }[status as string] ?? 0;
+  const at = { received: 0, pending_approval: 0, changes_requested: 0, validated: 1, sourcing: 2, preparing: 2, in_production: 2, ready: 2, partially_shipped: 3, shipped: 3, delivered: 4 }[status as string] ?? 0;
   return (
     <ol className="grid grid-cols-5 gap-1.5 sm:gap-2" aria-label="Avancement de la commande">
       {STEPS.map((s, i) => <li key={s} aria-current={i === at ? "step" : undefined}><span className={cn("block h-1.5 rounded-full", i <= at ? "bg-orange" : "bg-line")} /><span className={cn("mt-2 hidden text-sm sm:block", i === at ? "font-semibold" : "text-grey")}>{s}</span></li>)}
@@ -38,7 +38,7 @@ export const ItemRow = ({ i, userId, children }: { i: OrderItem; userId: string;
         {v && <div className="mt-3 rounded-lg bg-surface px-4 py-3 text-sm"><p><strong className="font-semibold">{v.customization.title}</strong> <span className="text-grey">version {v.no}</span></p><p className="mt-1 whitespace-pre-line">{v.customization.message}</p>{v.customization.instructions && <p className="mt-1 text-grey">Consignes : {v.customization.instructions}</p>}{v.fileId && <a href={fileUrl(v.fileId, userId)} target="_blank" rel="noreferrer" className="link mt-2 inline-flex items-center gap-1.5"><FileText className="size-4" />{v.fileName}</a>}</div>}
         {children}
       </div>
-      <div className="tnum col-start-2 sm:col-start-auto sm:text-right"><p className="font-bold">{formatCents(i.lineCents)} HT</p><p className="text-sm text-grey">{i.quantity} × {formatCents(i.unitCents)}</p>{!["shipped", "delivered", "cancelled", "rejected"].includes(i.status) && <p className="mt-1 text-sm text-grey">{delay(i.leadMin, i.leadMax)}</p>}</div>
+      <div className="tnum col-start-2 sm:col-start-auto sm:text-right">{isClosed(i.status) ? <><p className="text-grey line-through">{formatCents(i.lineCents)} HT</p><p className="text-sm text-grey">Non facturé</p></> : <><p className="font-bold">{formatCents(i.lineCents)} HT</p><p className="text-sm text-grey">{i.quantity} × {formatCents(i.unitCents)}</p></>}{!["shipped", "delivered", "cancelled", "rejected"].includes(i.status) && <p className="mt-1 text-sm text-grey">{delay(i.leadMin, i.leadMax)}</p>}</div>
     </li>
   );
 };

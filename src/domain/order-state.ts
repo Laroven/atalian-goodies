@@ -31,6 +31,18 @@ const MANUAL: Partial<Record<ItemStatus, ItemStatus[]>> = {
 export const nextStatuses = (from: ItemStatus): ItemStatus[] => MANUAL[from] ?? [];
 export const canTransition = (from: ItemStatus, to: ItemStatus) => nextStatuses(from).includes(to);
 
+/** Correction d'une erreur de saisie : une seule étape en arrière, avec motif, tant que rien n'est expédié. */
+export function previousStatus(from: ItemStatus, requiresApproval: boolean): ItemStatus | null {
+  if (from === "ready" || from === "in_production") return "preparing";
+  if (from === "preparing" || from === "sourcing") return requiresApproval ? "validated" : "received";
+  return null;
+}
+/** Étapes proposées pour traiter d'un geste toutes les lignes concernées d'une commande. */
+export const BULK_STEPS: { to: ItemStatus; from: ItemStatus[]; label: string }[] = [
+  { to: "preparing", from: ["received", "validated", "sourcing"], label: "en préparation" },
+  { to: "ready", from: ["preparing", "in_production"], label: "prêts à expédier" },
+];
+
 export const isClosed = (s: ItemStatus) => s === "rejected" || s === "cancelled";
 export const isShippable = (s: ItemStatus) => s === "ready" || s === "partially_shipped";
 export const awaitsApproval = (s: ItemStatus) => s === "pending_approval" || s === "changes_requested";

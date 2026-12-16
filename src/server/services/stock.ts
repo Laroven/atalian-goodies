@@ -77,7 +77,9 @@ export const recordMovement = (s: Session, i: z.output<typeof movementSchema>) =
   const [inv] = await tx<{ physical: number; reserved: number }[]>`select physical, reserved from inventory where variant_id = ${i.variantId} and warehouse_id = ${i.warehouseId} for update`;
   if (i.type !== "adjustment" && i.quantity < 0) throw new DomainError("Quantité positive attendue.");
   const delta = i.type === "count" ? i.quantity - inv!.physical : i.type === "issue" ? -i.quantity : i.quantity;
-  if (inv!.physical + delta < inv!.reserved) throw new DomainError(`Impossible : ${inv!.reserved} unités sont réservées pour des commandes en cours.`, "conflict");
+  if (inv!.physical + delta < inv!.reserved) throw new DomainError(i.type === "count"
+    ? `Inventaire impossible : ${inv!.reserved} unités sont réservées pour des commandes en cours, le stock ne peut pas être inférieur.`
+    : `Stock insuffisant : ${inv!.physical} en stock, ${inv!.reserved} réservé${inv!.reserved > 1 ? "s" : ""}, sortie maximale ${inv!.physical - inv!.reserved}.`, "conflict");
   await tx`update inventory set physical = physical + ${delta} where variant_id = ${i.variantId} and warehouse_id = ${i.warehouseId}`;
   await move(tx, s, { variantId: i.variantId, warehouseId: i.warehouseId, type: i.type, physical: delta, reason: i.reason });
   await audit(tx, s, "stock.movement", "product_variant", i.variantId, { type: i.type, delta, motif: i.reason });

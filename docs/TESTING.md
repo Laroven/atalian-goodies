@@ -1,18 +1,18 @@
 # Tests
 | Commande | Contenu |
 |---|---|
-| `npm run check` | Types, règles de code, 57 tests unitaires et d'intégration sur la base `atalian_test` |
-| `npm run build && npm run test:e2e` | 78 tests au navigateur sur la version compilée, base jetable `atalian_parcours` |
+| `npm run check` | Types, règles de code, 65 tests unitaires et d'intégration sur la base `atalian_test` |
+| `npm run build && npm run test:e2e` | 84 tests au navigateur sur la version compilée, base jetable `atalian_parcours` |
 
 La base de développement n'est jamais modifiée par les tests.
 
 ## Ce qui est couvert
 - **Règles** : paliers, TVA, statuts, montants, CSV, mots de passe, TOTP.
 - **Sécurité** : cloisonnement par personne, région et organisation, coûts invisibles côté ATALIAN, escalade de privilèges, fichiers déguisés, liens signés, journal inaltérable, séparation entre fabrication et validation.
-- **Commerce** : double envoi, dernière unité disputée, kits, panier mixte, versions de visuels, expédition partielle, facturation unique.
-- **Parcours complet** : commande, modification demandée, nouvelle version, accord, production, deux expéditions, livraison, nouvelle commande, facturation.
+- **Commerce** : double envoi, dernière unité disputée, kits, panier mixte, versions de visuels, montant après refus, files de travail, traitement groupé, recherche par référence, expédition partielle, facturation unique.
+- **Parcours complet** : commande, modification demandée, nouvelle version, accord, production, deux expéditions, livraison, nouvelle commande, refus, facturation.
 - **Accès** : 28 pages du back-office vérifiées pour 7 rôles, toutes les pages et API sans connexion.
-- **Interface** : 42 pages contrôlées avec axe-core (WCAG 2.2 A et AA), en 375, 820 et 1440 px, console vide ; clavier et fenêtres modales.
+- **Interface** : 42 pages contrôlées avec axe-core (WCAG 2.2 A et AA), en 375, 820 et 1440 px, console vide ; focus au clavier après une action, fenêtres modales, sortie sans enregistrer.
 
 ## Performance mesurée
 Version compilée, sur l'ordinateur de développement, médiane de trois chargements à froid.

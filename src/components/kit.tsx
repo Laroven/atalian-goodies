@@ -90,12 +90,13 @@ export const Pagination = ({ page, pages, href }: { page: number; pages: number;
     </nav>
   );
 };
-export const Totals = ({ t, vatBp, showTtc, shippingLabel = "Livraison" }: { t: { subtotal: number; discount?: number; shipping: number; net: number; vat: number; total: number }; vatBp: number; showTtc: boolean; shippingLabel?: string }) => (
+export const Totals = ({ t, vatBp, showTtc, shippingLabel = "Livraison" }: { t: { subtotal: number; removed?: number; discount?: number; shipping: number; net: number; vat: number; total: number }; vatBp: number; showTtc: boolean; shippingLabel?: string }) => (
   <dl className="tnum space-y-2.5 text-[.9375rem]">
     <Row k="Articles HT" v={formatCents(t.subtotal)} />
+    {!!t.removed && <Row k="Refusé ou annulé" v={`− ${formatCents(t.removed)}`} />}
     {!!t.discount && <Row k="Remise" v={`− ${formatCents(t.discount)}`} />}
     <Row k={shippingLabel} v={t.shipping ? formatCents(t.shipping) : "Offerte"} />
-    <div className="flex justify-between gap-4 border-t border-line pt-3 font-heading text-lg font-bold"><dt>Total HT</dt><dd>{formatCents(t.net)}</dd></div>
+    <div className="flex justify-between gap-4 border-t border-line pt-3 font-heading text-lg font-bold"><dt>{t.removed ? "Montant à facturer HT" : "Total HT"}</dt><dd>{formatCents(t.net)}</dd></div>
     {showTtc && <><Row k={`TVA (${(vatBp / 100).toLocaleString("fr-FR")} %)`} v={formatCents(t.vat)} /><Row k="Total TTC" v={formatCents(t.total)} /></>}
   </dl>
 );

@@ -5,9 +5,8 @@ import Link from "next/link";
 import { cn } from "cn";
 import { Crumbs, Empty } from "@/components/kit";
 import { Intro } from "@/components/shop/intro";
-import { availability } from "@/components/shop/product-card";
+import { availability, Price } from "@/components/shop/product-card";
 import { buttonVariants } from "@/components/ui/button";
-import { formatCents } from "@/domain/money";
 import { mediaUrl } from "@/lib/media";
 import { requireUser } from "@/server/auth/session";
 import { getProduct, listProducts } from "@/server/services/catalog";
@@ -27,7 +26,7 @@ export default async function Page() {
             <div className="flex flex-col p-6">
               <h2 className="text-xl font-bold"><Link href={`/produits/${k.slug}`} className="hover:text-orange-deep">{k.name}</Link></h2><p className="mt-1 text-grey">{k.short}</p>
               <ul className="mt-5 space-y-2">{k.components.map((x) => <li key={x.slug + x.label} className="flex items-start gap-2.5"><Check className="mt-1 size-4 shrink-0 text-leaf-deep" /><span>{x.quantity > 1 && `${x.quantity} × `}{x.name}</span></li>)}</ul>
-              <div className="mt-auto pt-6"><p className="text-sm text-grey">À partir de <span className="tnum text-lg font-bold text-orange-deep">{formatCents(k.fromCents)} HT</span></p><p className="mt-1 flex items-center gap-1.5 text-sm text-grey"><span aria-hidden className={cn("size-2 rounded-full", a.dot)} />{a.label}, minimum {k.min}</p><Link href={`/produits/${k.slug}`} className={buttonVariants({ className: "mt-4 w-full" })}>Voir et commander<span className="sr-only"> {k.name}</span></Link></div>
+              <div className="mt-auto pt-6"><Price p={k} big /><p className="mt-1 flex items-center gap-1.5 text-sm text-grey"><span aria-hidden className={cn("size-2 rounded-full", a.dot)} />{a.label}, minimum {k.min}</p><Link href={`/produits/${k.slug}`} className={buttonVariants({ className: "mt-4 w-full" })}>Voir et commander<span className="sr-only"> {k.name}</span></Link></div>
             </div>
           </article>); })}
       </div>

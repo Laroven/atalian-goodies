@@ -1,22 +1,27 @@
 "use client";
-import { Truck } from "lucide-react";
+import { ListChecks, Truck } from "lucide-react";
 import { useState } from "react";
-import { itemStatusAction, shipAction } from "@/app/admin/actions";
+import { advanceOrderAction, itemStatusAction, shipAction } from "@/app/admin/actions";
 import { STATUS, type ItemStatus } from "@/domain/order-state";
 import { useAction } from "@/lib/use-action";
 import { Field, Notice } from "../kit";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 
-export function ItemStatusForm({ itemId, name, next }: { itemId: string; name: string; next: ItemStatus[] }) {
-  const a = useAction(itemStatusAction, { success: "Statut mis à jour." }), [to, setTo] = useState("");
+export function ItemStatusForm({ itemId, name, next, back }: { itemId: string; name: string; next: ItemStatus[]; back: ItemStatus | null }) {
+  const a = useAction(itemStatusAction, { success: "Statut mis à jour.", onDone: () => setTo("") }), [to, setTo] = useState(""), reason = to === "cancelled" || (!!to && to === back);
   return (
-    <form className="mt-3 flex flex-wrap items-start gap-2" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; a.run({ itemId, to: to as ItemStatus, comment: String(new FormData(f).get("comment") ?? "") }); setTo(""); }}>
-      <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={`Nouveau statut de ${name}`} className="field h-9 w-auto text-sm"><option value="">Faire avancer…</option>{next.map((x) => <option key={x} value={x}>{x === "cancelled" ? "Annuler cette ligne" : STATUS[x].label}</option>)}</select>
-      {to && <><input name="comment" aria-label="Commentaire" placeholder={to === "cancelled" ? "Motif obligatoire" : "Commentaire facultatif"} className="field h-9 w-56 text-sm" /><Button type="submit" size="sm" variant={to === "cancelled" ? "destructive" : "dark"} disabled={a.pending}>{a.pending ? "Mise à jour…" : "Valider"}</Button></>}
+    <form className="mt-3 flex flex-wrap items-start gap-2" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; a.run({ itemId, to: to as ItemStatus, comment: String(new FormData(f).get("comment") ?? "") }); }}>
+      <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={`Nouveau statut de ${name}`} className="field h-9 w-auto text-sm"><option value="">Faire avancer…</option>{next.map((x) => <option key={x} value={x}>{x === "cancelled" ? "Annuler cette ligne" : STATUS[x].label}</option>)}{back && <option value={back}>Revenir à « {STATUS[back].label} »</option>}</select>
+      {to && <><input name="comment" aria-label="Commentaire" required={reason} placeholder={reason ? "Motif obligatoire" : "Commentaire facultatif"} className="field h-9 w-56 text-sm" /><Button type="submit" size="sm" variant={to === "cancelled" ? "destructive" : "dark"} disabled={a.pending}>{a.pending ? "Mise à jour…" : "Valider"}</Button></>}
       {a.error && <p role="alert" className="w-full text-sm text-bad">{a.error}</p>}
     </form>
   );
+}
+/** Traite d'un geste toutes les lignes qui peuvent franchir la même étape. */
+export function AdvanceAll({ number, to, count, label }: { number: string; to: ItemStatus; count: number; label: string }) {
+  const a = useAction(advanceOrderAction, { success: (r) => `${r.moved} articles ${label}.` });
+  return <Button variant="dark" size="sm" disabled={a.pending} onClick={() => a.run({ number, to })}><ListChecks />{a.pending ? "Mise à jour…" : `Passer les ${count} articles ${label}`}</Button>;
 }
 export function ShipDialog({ number, items }: { number: string; items: { id: string; name: string; left: number }[] }) {
   const [open, setOpen] = useState(false), a = useAction(shipAction, { success: "Expédition enregistrée.", onDone: () => setOpen(false) });

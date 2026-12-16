@@ -2,7 +2,7 @@
 import { PackageOpen, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Crumbs, Empty, PageHeader, Pagination, StatusBadge } from "@/components/kit";
+import { Badge, Crumbs, Empty, PageHeader, Pagination, StatusBadge } from "@/components/kit";
 import { Reorder } from "@/components/order/owner-actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatCents } from "@/domain/money";
@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: PageProps<"/commandes">) {
       {r.rows.length ? <ul className="space-y-4">{r.rows.map((o) => (
         <li key={o.id} className="panel relative grid gap-x-5 gap-y-3 p-4 transition-colors hover:border-night/30 sm:grid-cols-[5rem_1fr_auto] sm:p-5">
           <img src={mediaUrl(o.firstImage, 160)} alt="" width={80} height={80} className="hidden size-20 rounded-lg bg-surface object-cover sm:block" />
-          <div className="min-w-0"><p className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Link href={`/commandes/${o.number}`} className="font-heading font-bold after:absolute after:inset-0">{o.number}</Link><StatusBadge status={o.status} /></p><p className="mt-1.5 truncate">{o.summary}</p><p className="mt-0.5 text-sm text-grey">{longDate(o.placedAt)}, {plural(o.units, "unité")}</p></div>
+          <div className="min-w-0"><p className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Link href={`/commandes/${o.number}`} className="font-heading font-bold after:absolute after:inset-0">{o.number}</Link><StatusBadge status={o.status} />{o.refused > 0 && o.status !== "rejected" && <Badge tone="bad">{plural(o.refused, "article refusé", "articles refusés")}</Badge>}</p><p className="mt-1.5 truncate">{o.summary}</p><p className="mt-0.5 text-sm text-grey">{longDate(o.placedAt)}, {plural(o.units, "unité")}</p></div>
           <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end"><p className="tnum text-lg font-bold">{formatCents(o.netCents)} <span className="text-sm font-semibold">HT</span></p><div className="relative z-10"><Reorder number={o.number} small /></div></div>
         </li>))}</ul> : <Empty icon={PackageOpen} title={filtered ? "Aucune commande ne correspond" : "Aucune commande pour l'instant"} action={<Link href={filtered ? "/commandes" : "/catalogue"} className={buttonVariants({ variant: filtered ? "outline" : "default" })}>{filtered ? "Effacer les filtres" : "Parcourir le catalogue"}</Link>} />}
       <Pagination page={r.page} pages={r.pages} href={(p) => withParams("/commandes", q, { page: String(p) })} /></div>

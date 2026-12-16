@@ -7,7 +7,7 @@ import { changePassword, passwordSchema } from "@/server/auth/accounts";
 import { requireUser } from "@/server/auth/session";
 import { withUser } from "@/server/db";
 import { customizationSchema, resubmit } from "@/server/services/approvals";
-import { addToCart, removeFromCart, reorder, setCartQuantity } from "@/server/services/cart";
+import { addManyToCart, addToCart, removeFromCart, reorder, setCartQuantity } from "@/server/services/cart";
 import { listProducts, toggleFavorite } from "@/server/services/catalog";
 import { saveUpload } from "@/server/services/files";
 import { createRequest, requestSchema } from "@/server/services/needs";
@@ -25,6 +25,7 @@ export async function submitSearch(form: FormData) {
 }
 export const favoriteAction = action("catalog.view", id, (s, v) => toggleFavorite(s, v));
 export const addToCartAction = action("orders.create", z.object({ variantId: id, quantity: qty }), (s, i) => addToCart(s, i));
+export const addManyToCartAction = action("orders.create", z.object({ lines: z.array(z.object({ variantId: id, quantity: qty })).min(1, "Indiquez au moins une quantité.").max(30) }), (s, i) => addManyToCart(s, i.lines));
 export const addCustomToCartAction = action("orders.create", z.object({ variantId: id, quantity: qty, customization: customizationSchema, file }), async (s, i) =>
   addToCart(s, { ...i, artworkFileId: i.file?.size ? await saveUpload(s, i.file, "artwork") : null }));
 export const cartQuantityAction = action("orders.create", z.object({ id, quantity: qty }), (s, i) => setCartQuantity(s, i.id, i.quantity));

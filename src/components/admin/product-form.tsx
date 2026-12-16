@@ -9,6 +9,7 @@ import { useAction } from "@/lib/use-action";
 import type { AdminProductDetail } from "@/server/services/products";
 import { Field, Notice } from "../kit";
 import { Button } from "../ui/button";
+import { LeaveGuard } from "./leave-guard";
 
 type Opt = { id: string; name: string };
 type Form = {
@@ -33,6 +34,7 @@ export function ProductForm({ p, categories, suppliers, costs }: { p: AdminProdu
   const Check = ({ k, label, hint }: { k: Path<Form>; label: string; hint?: string }) => <label className="flex items-start gap-3"><input type="checkbox" {...register(k)} className="mt-0.5 size-[1.1rem] accent-orange-deep" /><span><span className="font-medium">{label}</span>{hint && <span className="block text-sm text-grey">{hint}</span>}</span></label>;
   return (
     <form noValidate onSubmit={handleSubmit((v) => a.run({ id: p?.id ?? "", ...v, variants: v.variants.map(({ vid, ...x }) => ({ ...x, id: vid, delta: toDelta(x.delta) })) }))} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <LeaveGuard dirty={isDirty && !a.pending} />
       <div className="space-y-6">
         <Box title="Identité"><div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nom" name="name" error={e("name")}><input {...inp("name")} /></Field><Field label="Référence" name="ref" error={e("ref")}><input {...inp("ref")} /></Field>

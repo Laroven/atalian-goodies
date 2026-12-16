@@ -1,5 +1,5 @@
 "use client";
-import { ClipboardList, Gift, House, LayoutGrid, LogOut, Megaphone, Menu, PencilRuler, Settings2, UserRound } from "lucide-react";
+import { ClipboardList, Gift, Heart, House, LayoutGrid, LogOut, Megaphone, Menu, PencilRuler, Settings2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -44,6 +44,7 @@ export function MobileNav({ backOffice }: { backOffice: boolean }) {
           {LINKS.map((l) => <li key={l.href}><Link href={l.href} onClick={() => setOpen(false)} aria-current={active(l) ? "page" : undefined} className={item}><l.icon className="size-5" strokeWidth={1.8} />{l.label}</Link></li>)}
           <li className="my-3 border-t border-line" />
           <li><Link href="/commandes" onClick={() => setOpen(false)} className={item}><ClipboardList className="size-5" strokeWidth={1.8} />Mes commandes</Link></li>
+          <li><Link href="/favoris" onClick={() => setOpen(false)} className={item}><Heart className="size-5" strokeWidth={1.8} />Mes favoris</Link></li>
           <li><Link href="/compte" onClick={() => setOpen(false)} className={item}><UserRound className="size-5" strokeWidth={1.8} />Mon compte</Link></li>
           {backOffice && <li><Link href="/admin" onClick={() => setOpen(false)} className={item}><Settings2 className="size-5" strokeWidth={1.8} />Back-office</Link></li>}
         </ul></nav>

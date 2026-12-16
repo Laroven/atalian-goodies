@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { DomainError } from "@/domain/errors";
 import type { Permission } from "@/domain/permissions";
 import type { Session } from "./auth/accounts";
+import "./zod-fr";
 import { getSession } from "./auth/session";
 
 export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; fields?: Record<string, string> };

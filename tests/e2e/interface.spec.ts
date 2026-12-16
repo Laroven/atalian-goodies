@@ -37,4 +37,37 @@ test.describe("clavier", () => {
     expect(await d.evaluate((e) => e.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape"); await expect(d).toBeHidden(); await expect(open).toBeFocused();
   });
+  test("quitter un produit modifié demande confirmation", async ({ page }) => {
+    await page.goto("/admin/produits/nouveau", { waitUntil: "networkidle" });
+    await page.getByLabel("Nom", { exact: true }).fill("Essai"); await page.getByRole("link", { name: "Commandes", exact: true }).first().click();
+    const d = page.getByRole("dialog"); await expect(d.getByText("Quitter sans enregistrer ?")).toBeVisible();
+    await d.getByRole("button", { name: "Continuer la saisie" }).click(); await expect(page.getByLabel("Nom", { exact: true })).toHaveValue("Essai");
+    await page.getByRole("link", { name: "Commandes", exact: true }).first().click(); await d.getByRole("button", { name: "Quitter sans enregistrer" }).click(); await expect(page).toHaveURL(/admin\/commandes/);
+  });
+  test("une erreur de saisie place le focus sur le champ, en français", async ({ page }) => {
+    await page.goto("/admin/stocks", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Mouvement/ }).first().click(); const d = page.getByRole("dialog");
+    await d.getByLabel("Type").selectOption("issue"); await d.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(d.getByText("Indiquez un nombre.").first()).toBeVisible(); await expect(d.getByLabel("Quantité")).toBeFocused();
+  });
+  test("liste des alertes de stock : ruptures et stocks bas", async ({ page }) => {
+    await page.goto("/admin", { waitUntil: "networkidle" }); const tile = page.getByRole("link", { name: /sous le seuil/ }), n = Number((await tile.innerText()).match(/\d+/)![0]);
+    await tile.click(); await page.waitForURL(/etat=alerte/); await expect(page.getByRole("status").filter({ hasText: `${n} ligne` })).toBeVisible();
+  });
+});
+test.describe("clavier en boutique", () => {
+  test.use({ storageState: state("collaborateur") });
+  test("le focus reste sur le filtre et suit le retour arrière", async ({ page }) => {
+    await page.goto("/catalogue", { waitUntil: "networkidle" });
+    const box = page.getByLabel("Masquer les ruptures"); await box.focus(); await page.keyboard.press("Space"); await page.waitForURL(/dispo=1/); await page.waitForTimeout(300);
+    await expect(box).toBeFocused(); await expect(box).toBeChecked();
+    await page.goBack(); await expect(page).not.toHaveURL(/dispo/); await expect(box).not.toBeChecked();
+  });
+  test("le focus revient sur le bouton après un ajout au panier", async ({ page }) => {
+    await page.goto("/catalogue", { waitUntil: "networkidle" });
+    const add = page.getByRole("button", { name: /^Ajouter \d+.*au panier$/ }).first(); await add.focus(); await page.keyboard.press("Enter");
+    await expect(page.locator("[data-sonner-toast]").first()).toBeVisible(); await expect(add).toBeFocused();
+    await page.goto("/panier", { waitUntil: "networkidle" }); const more = page.getByRole("button", { name: /^Augmenter/ }).first(); await more.focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(800); await expect(more).toBeFocused();
+    for (let i = 0; i < 5 && (await page.getByRole("button", { name: /^Retirer/ }).count()); i++) { await page.getByRole("button", { name: /^Retirer/ }).first().click(); await page.waitForTimeout(700); }
+  });
 });

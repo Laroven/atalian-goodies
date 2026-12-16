@@ -14,6 +14,7 @@ export const SUPPLY_MODE: Record<string, string> = {
 };
 export const STOCKED = ["stock", "stock_reserved"];
 export const BILLING_STATUS: Record<string, { label: string; tone: string }> = {
+  not_yet: { label: "Pas encore facturable", tone: "mute" },
   to_bill: { label: "À facturer", tone: "warn" },
   in_batch: { label: "Dans un regroupement", tone: "info" },
   invoiced: { label: "Facturée", tone: "ok" },

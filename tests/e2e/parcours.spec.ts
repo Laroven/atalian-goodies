@@ -7,7 +7,7 @@ let number = "";
 test("le collaborateur commande un t-shirt et un kakémono personnalisé", async ({ browser }) => {
   const p = await as(browser, "collaborateur");
   await p.goto("/produits/t-shirt", { waitUntil: "networkidle" });
-  await p.getByRole("button", { name: "L", exact: true }).click(); await p.getByLabel("Quantité", { exact: true }).fill("10"); await p.keyboard.press("Tab");
+  await p.getByRole("textbox", { name: /taille L$/ }).fill("10"); await p.keyboard.press("Tab");
   await p.getByRole("button", { name: "Ajouter au panier" }).click(); await toast(p, /ajouté au panier/);
   await p.goto("/produits/kakemono-roll-up", { waitUntil: "networkidle" });
   await p.getByLabel("Titre de la demande").fill("Salon régional"); await p.getByLabel("Message à faire figurer").fill("Rejoignez-nous");
@@ -20,8 +20,8 @@ test("le collaborateur commande un t-shirt et un kakémono personnalisé", async
 test("la communication demande une modification motivée", async ({ browser }) => {
   const p = await as(browser, "communication");
   await p.goto("/admin/validations"); await p.getByRole("row", { name: new RegExp(number) }).getByRole("link").click(); await p.waitForURL(/validations\/.+/);
-  await p.getByRole("button", { name: "Refuser" }).click(); await expect(p.getByText(/commentaire est obligatoire/).first()).toBeVisible();
-  await p.getByLabel("Commentaire").fill("Merci d'ajouter la date du salon."); await p.getByRole("button", { name: "Demander une modification" }).click(); await toast(p, /Décision enregistrée/);
+  await p.getByRole("button", { name: "Refuser" }).click(); await p.getByRole("dialog").getByRole("button", { name: "Confirmer le refus" }).click(); await expect(p.getByText(/commentaire est obligatoire/).first()).toBeVisible();
+  await p.getByRole("dialog").getByLabel("Motif transmis au demandeur").fill("Merci d'ajouter la date du salon."); await p.getByRole("dialog").getByRole("button", { name: "Demander une modification" }).click(); await toast(p, /Décision enregistrée/);
 });
 test("le collaborateur dépose une nouvelle version", async ({ browser }) => {
   const p = await as(browser, "collaborateur");
@@ -46,7 +46,7 @@ test("la production est impossible avant l'accord, puis la communication approuv
 test("Fanystyle prépare, expédie partiellement puis livre", async ({ browser }) => {
   test.slow();
   const p = await as(browser, "admin.fanystyle"); await p.goto(`/admin/commandes/${number}`, { waitUntil: "networkidle" });
-  const advance = async (item: RegExp, stop: string) => { for (let i = 0; i < 8; i++) { const s = p.getByLabel(item); const o = (await s.locator("option").allInnerTexts()).filter((x) => !/Faire avancer|Annuler/.test(x)); if (!o.length) return; const pick = o.includes(stop) ? stop : o.find((x) => /Validée|préparation|production/i.test(x)) ?? o[0]!; await s.selectOption({ label: pick }); const save = p.getByRole("button", { name: "Valider", exact: true }); await save.click(); await expect(save).toBeHidden(); await p.waitForTimeout(400); await p.reload({ waitUntil: "networkidle" }); if (pick === stop) return; } };
+  const advance = async (item: RegExp, stop: string) => { for (let i = 0; i < 8; i++) { const s = p.getByLabel(item); const o = (await s.locator("option").allInnerTexts()).filter((x) => !/Faire avancer|Annuler|Revenir/.test(x)); if (!o.length) return; const pick = o.includes(stop) ? stop : o.find((x) => /Validée|préparation|production/i.test(x)) ?? o[0]!; await s.selectOption({ label: pick }); const save = p.getByRole("button", { name: "Valider", exact: true }); await save.click(); await expect(save).toBeHidden(); await p.waitForTimeout(400); await p.reload({ waitUntil: "networkidle" }); if (pick === stop) return; } };
   await advance(/Nouveau statut de T-shirt/, "Prête à expédier");
   await p.getByRole("button", { name: "Expédier" }).click(); await p.getByLabel("Transporteur").fill("Transporteur de test"); await p.getByRole("button", { name: "Confirmer l'expédition" }).click(); await toast(p, /Expédition enregistrée/);
   await p.reload(); await expect(p.getByText("Partiellement expédiée").or(p.getByText("En préparation")).or(p.getByText("Validée")).first()).toBeVisible();
@@ -58,7 +58,22 @@ test("Fanystyle prépare, expédie partiellement puis livre", async ({ browser }
 test("le collaborateur suit sa livraison et recommande", async ({ browser }) => {
   const p = await as(browser, "collaborateur"); await p.goto(`/commandes/${number}`); await expect(p.getByText("Livrée").first()).toBeVisible();
   await p.goto("/notifications"); await expect(p.getByText(number).first()).toBeVisible();
-  await p.goto(`/commandes/${number}`, { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Commander à nouveau" }).click(); await p.waitForURL("**/panier"); await expect(p.getByText("T-shirt unisexe").first()).toBeVisible();
+  await p.goto(`/commandes/${number}`, { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Commander à nouveau" }).click(); await p.waitForURL(/\/panier\?reprise=/); await expect(p.getByRole("listitem").filter({ hasText: "T-shirt unisexe" }).first()).toBeVisible();
+  await p.getByRole("link", { name: "Reprendre la demande" }).click(); await p.waitForURL(/kakemono.*reprise=/); await expect(p.getByLabel("Message à faire figurer")).toHaveValue("Rejoignez-nous le 12 mars");
+});
+test("un refus demande confirmation, se voit côté demandeur et sort du montant", async ({ browser }) => {
+  const p = await as(browser, "collaborateur"); await p.goto("/panier", { waitUntil: "networkidle" });
+  while (await p.getByRole("button", { name: /^Retirer/ }).count()) { await p.getByRole("button", { name: /^Retirer/ }).first().click(); await p.waitForTimeout(700); }
+  await p.goto("/produits/carnet-a5", { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Ajouter au panier" }).click(); await toast(p, /ajouté au panier/);
+  await p.goto("/produits/kakemono-roll-up", { waitUntil: "networkidle" }); await p.getByLabel("Titre de la demande").fill("Journée sécurité"); await p.getByLabel("Message à faire figurer").fill("Zéro accident"); await p.getByRole("button", { name: "Ajouter au panier" }).click(); await toast(p, /ajouté au panier/);
+  await p.goto("/commande", { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Confirmer la commande" }).click(); await p.waitForURL("**/commandes/CMD-*"); const n = p.url().match(/CMD-[\d-]+/)![0];
+  const f = await as(browser, "admin.fanystyle"); await f.goto("/admin/commandes?statut=a-prendre-en-charge"); await expect(f.getByRole("link", { name: n }).first()).toBeAttached();
+  const c = await as(browser, "communication"); await c.goto("/admin/validations"); await c.getByRole("row", { name: new RegExp(n) }).getByRole("link").click(); await c.getByRole("button", { name: "Refuser" }).click();
+  const d = c.getByRole("dialog"); await expect(d.getByText("Refuser définitivement ce support ?")).toBeVisible(); await d.getByLabel("Motif transmis au demandeur").fill("Message hors charte"); await d.getByRole("button", { name: "Confirmer le refus" }).click(); await toast(c, /Décision enregistrée/);
+  await p.goto(`/commandes/${n}`); await expect(p.getByRole("alert").filter({ hasText: "Message hors charte" })).toBeVisible(); await expect(p.getByText("Montant à facturer HT")).toBeVisible(); await expect(p.getByText("Refusé ou annulé")).toBeVisible();
+  await p.goto("/commandes"); await expect(p.getByRole("listitem").filter({ hasText: n }).getByText("1 article refusé")).toBeVisible();
+  await f.goto(`/admin/commandes/${n}`, { waitUntil: "networkidle" }); await expect(f.getByText("Pas encore facturable")).toBeVisible();
+  await p.goto(`/commandes/${n}`, { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Annuler la commande" }).click(); await p.getByLabel("Motif").fill("Essai"); await p.getByRole("dialog").getByRole("button", { name: "Annuler la commande" }).click(); await toast(p, /Commande annulée/);
 });
 test("la facturation regroupe la commande une seule fois", async ({ browser }) => {
   const p = await as(browser, "facturation.fanystyle"), day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());

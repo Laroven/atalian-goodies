@@ -1,7 +1,7 @@
 "use client";
 import { SlidersHorizontal } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useRef, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 
 type Props = { criteria: { code: string; label: string }[]; total: number };
@@ -14,9 +14,16 @@ export function Filters({ criteria, total }: Props) {
     for (const k of ["q", "selection"]) if (params.get(k)) q.set(k, params.get(k)!);
     start(() => router.push(`${path}?${q}`, { scroll: false }));
   };
+  // L'URL fait foi (retour arrière, effacement) : on réaligne les champs sans recréer le formulaire, pour ne pas perdre le focus clavier.
+  useEffect(() => {
+    for (const el of form.current?.elements ?? []) {
+      if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = params.getAll(el.name).includes(el.value);
+      else if ((el instanceof HTMLInputElement || el instanceof HTMLSelectElement) && el.name) el.value = params.get(el.name) ?? "";
+    }
+  }, [params]);
   const active = ["critere", "min", "max", "dispo"].filter((k) => params.get(k)).length;
   return (
-    <form ref={form} key={params.toString()} onSubmit={(e) => { e.preventDefault(); apply(); box.current?.removeAttribute("open"); }} aria-busy={pending} className="contents">
+    <form ref={form} onSubmit={(e) => { e.preventDefault(); apply(); box.current?.removeAttribute("open"); }} aria-busy={pending} className="contents">
       <div className="order-2 flex items-center justify-between gap-4 lg:col-start-2 lg:row-start-1">
         <p className="text-sm text-grey" role="status">{total} article{total > 1 ? "s" : ""}{pending && " — mise à jour…"}</p>
         <label className="flex items-center gap-2.5 text-sm whitespace-nowrap"><span className="hidden sm:inline">Trier par</span>

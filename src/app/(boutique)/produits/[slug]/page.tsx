@@ -7,9 +7,10 @@ import { Badge, Crumbs, Notice, SectionTitle } from "@/components/kit";
 import { Grid } from "@/components/shop/product-card";
 import { ProductView } from "@/components/shop/product-view";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { delay, longDate } from "@/lib/format";
+import { delay, longDate, uuidOr } from "@/lib/format";
 import { mediaUrl } from "@/lib/media";
 import { requireUser } from "@/server/auth/session";
+import { customRequest } from "@/server/services/cart";
 import { getProduct, relatedProducts } from "@/server/services/catalog";
 import { fileUrl } from "@/server/services/files";
 
@@ -18,14 +19,15 @@ export async function generateMetadata({ params }: PageProps<"/produits/[slug]">
   return { title: p?.name ?? "Produit" };
 }
 const Specs = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="divide-y divide-line">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="grid gap-x-6 py-3 sm:grid-cols-[13rem_1fr]"><dt className="text-grey">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>;
-export default async function Page({ params }: PageProps<"/produits/[slug]">) {
+export default async function Page({ params, searchParams }: PageProps<"/produits/[slug]">) {
   const s = await requireUser("catalog.view"), p = await getProduct(s, (await params).slug);
   if (!p) notFound();
+  const from = uuidOr((await searchParams).reprise), past = from && p.approval ? await customRequest(s, from) : null;
   const related = await relatedProducts(s, p.id, p.categorySlug), docs = p.documents.filter((d) => d.fileId), bat = docs.find((d) => d.kind === "bat"), tab = "h-12 flex-none px-1 text-[.9375rem] font-semibold after:!bottom-0 after:!h-[3px] after:!bg-orange";
   return (
     <div className="wrap pt-6">
       <Crumbs items={[["Accueil", "/"], ["Catalogue", "/catalogue"], [p.category, `/catalogue/${p.categorySlug}`], [p.name]]} />
-      <ProductView p={p} header={
+      <ProductView p={p} again={past?.productId === p.id ? past : null} header={
         <header>
           <div className="flex flex-wrap gap-2">{p.isDemo ? <Badge><Leaf className="size-3.5" />Dossier RSE fictif (démonstration)</Badge> : <Badge tone="ok"><Leaf className="size-3.5" />Dossier RSE vérifié</Badge>}{p.isNew && <Badge tone="brand">Nouveau</Badge>}{p.approval && <Badge tone="warn">Validation communication requise</Badge>}</div>
           <h1 className="mt-3 text-3xl leading-tight font-bold sm:text-[2.35rem]">{p.name}</h1><p className="mt-2 text-[1.0313rem] text-grey">{p.short}</p><p className="mt-2 text-sm text-grey">Référence {p.ref}</p>

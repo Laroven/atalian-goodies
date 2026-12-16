@@ -14,7 +14,7 @@ import { attachInvoice, batchSchema, createBatches, invoiceSchema, setBatchStatu
 import { deleteEntity, saveEntity } from "@/server/services/entities";
 import { saveUpload } from "@/server/services/files";
 import { draftFromRequest, setGapStatus, updateRequest } from "@/server/services/needs";
-import { setItemStatus } from "@/server/services/orders";
+import { advanceOrder, setItemStatus } from "@/server/services/orders";
 import * as P from "@/server/services/products";
 import { saveContent, saveRules, saveSetting } from "@/server/services/settings";
 import { createShipment, markDelivered, shipSchema } from "@/server/services/shipments";
@@ -26,6 +26,7 @@ const CATALOG: Permission = "catalog.manage", RSE: Permission[] = ["catalog.mana
 
 /* Commandes, validations, livraisons */
 export const itemStatusAction = action("orders.manage", z.object({ itemId: id, to: z.enum(ALL_STATUSES as [ItemStatus, ...ItemStatus[]]), comment: note }), (s, i) => setItemStatus(s, i.itemId, i.to, i.comment));
+export const advanceOrderAction = action("orders.manage", z.object({ number: z.string().max(40), to: z.enum(ALL_STATUSES as [ItemStatus, ...ItemStatus[]]) }), (s, i) => advanceOrder(s, i.number, i.to));
 export const decideAction = action("approvals.review", decisionSchema, (s, i) => decide(s, i));
 export const shipAction = action("shipments.manage", shipSchema, (s, i) => createShipment(s, i));
 export const deliveredAction = action("shipments.manage", id, (s, v) => markDelivered(s, v));

@@ -59,7 +59,8 @@ export const getCart = (a: Actor) => withUser(a, async (tx) => {
 });
 export const cartCount = (a: Actor) => withUser(a, async (tx) => (await tx<{ n: number }[]>`select count(*)::int n from cart_items`)[0]!.n);
 
-export const addToCart = (a: Actor, i: { variantId: string; quantity: number; customization?: Customization | null; artworkFileId?: string | null }) => withUser(a, async (tx) => {
+type NewLine = { variantId: string; quantity: number; customization?: Customization | null; artworkFileId?: string | null };
+async function addLine(tx: Tx, a: Actor, i: NewLine) {
   const [p] = await tx<{ min: number; multiple: number; approval: boolean; name: string }[]>`select p.min_quantity "min", p.order_multiple multiple, p.name, app.needs_approval(p.id) approval
     from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id where v.id = ${i.variantId} and v.is_active and p.status = 'approved' and p.is_visible`;
   if (!p) throw new DomainError("Cet article n'est plus disponible.", "not_found");
@@ -72,7 +73,10 @@ export const addToCart = (a: Actor, i: { variantId: string; quantity: number; cu
   if (same) await tx`update cart_items set quantity = ${quantity} where id = ${same.id}`;
   else await tx`insert into cart_items (cart_id, variant_id, quantity, customization, artwork_file_id) values (${cart!.id}, ${i.variantId}, ${quantity}, ${i.customization ? tx.json(i.customization) : null}, ${i.artworkFileId ?? null})`;
   return { name: p.name, quantity };
-});
+}
+export const addToCart = (a: Actor, i: NewLine) => withUser(a, (tx) => addLine(tx, a, i));
+/** Plusieurs tailles d'un même article : toutes ajoutées, ou aucune. */
+export const addManyToCart = (a: Actor, lines: NewLine[]) => withUser(a, async (tx) => { for (const l of lines) await addLine(tx, a, l); return { lines: lines.length }; });
 export const setCartQuantity = (a: Actor, id: string, quantity: number) => withUser(a, async (tx) => {
   const [p] = await tx<{ min: number; multiple: number }[]>`select p.min_quantity "min", p.order_multiple multiple from cart_items ci join product_variants v on v.id = ci.variant_id join products p on p.id = v.product_id where ci.id = ${id}`;
   if (!p) throw new DomainError("Ligne introuvable.", "not_found");
@@ -81,11 +85,21 @@ export const setCartQuantity = (a: Actor, id: string, quantity: number) => withU
   await tx`update cart_items set quantity = ${quantity} where id = ${id}`;
 });
 export const removeFromCart = (a: Actor, id: string) => withUser(a, async (tx) => void (await tx`delete from cart_items where id = ${id}`));
-/** Recompose un panier à partir d'une commande passée, en ignorant ce qui n'est plus commandable. */
+/** Recompose un panier à partir d'une commande passée. Les supports à personnaliser exigent une nouvelle demande : ils sont signalés, pas ajoutés. */
 export const reorder = async (a: Actor, number: string) => {
-  const items = await withUser(a, (tx) => tx<{ variantId: string; quantity: number }[]>`select i.variant_id "variantId", i.quantity from order_items i join orders o on o.id = i.order_id where o.number = ${number} and not i.requires_approval`);
+  const items = await withUser(a, (tx) => tx<{ variantId: string; quantity: number; custom: boolean }[]>`select i.variant_id "variantId", i.quantity, i.requires_approval custom from order_items i join orders o on o.id = i.order_id where o.number = ${number} order by i.position`);
+  if (!items.length) throw new DomainError("Commande introuvable.", "not_found");
+  const plain = items.filter((i) => !i.custom), custom = items.length - plain.length;
   let added = 0;
-  for (const i of items) { try { await addToCart(a, i); added++; } catch (e) { if (!(e instanceof DomainError)) throw e; } }
-  if (!added) throw new DomainError("Aucun article de cette commande ne peut être recommandé tel quel.");
-  return { added, skipped: items.length - added };
+  for (const i of plain) { try { await addToCart(a, i); added++; } catch (e) { if (!(e instanceof DomainError)) throw e; } }
+  if (!added && !custom) throw new DomainError("Aucun article de cette commande ne peut être recommandé tel quel.");
+  return { added, skipped: plain.length - added, custom };
 };
+/** Articles d'une commande passée absents du panier : supports à redemander, ou références retirées du catalogue. */
+export const reorderLeftovers = (a: Actor, number: string) => withUser(a, (tx) => tx<{ id: string; name: string; slug: string | null; custom: boolean }[]>`
+  select i.id, i.name, i.requires_approval custom, (select p.slug from products p where p.id = i.product_id and p.status = 'approved' and p.is_visible) slug
+  from order_items i join orders o on o.id = i.order_id where o.number = ${number} and not exists (select 1 from cart_items c where c.variant_id = i.variant_id) order by i.position`);
+/** Reprise d'une demande personnelle : texte, variante et quantité d'origine. Le fichier est à joindre de nouveau. */
+export const customRequest = (a: Actor, itemId: string) => withUser(a, async (tx) => (await tx<{ productId: string; variantId: string; quantity: number; customization: Customization }[]>`
+  select i.product_id "productId", i.variant_id "variantId", i.quantity, v.customization from order_items i join orders o on o.id = i.order_id join artwork_versions v on v.order_item_id = i.id
+  where i.id = ${itemId} and o.user_id = ${a.userId} order by v.version_no desc limit 1`)[0] ?? null);
